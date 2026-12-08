@@ -8,6 +8,7 @@ import {
   HEALTH_PATH,
   SECTIONS,
   SETTINGS_PATH,
+  USERS_PATH,
   TABS,
   WATCH_PATH,
   activeTab,
@@ -419,6 +420,12 @@ describe('trasy', () => {
     expect(parseHash(PROMO_PATH)).toEqual({ kind: 'promo' });
     expect(screenOf({ kind: 'promo' })).toEqual({ title: 'Poleć znajomym', parent: SETTINGS_PATH });
     expect(activeTab({ kind: 'promo' })).toBe('prog' as TabKey);
+  });
+
+  it('panel kont (użytkownicy i dostęp) ma własny adres i wraca do ustawień', () => {
+    expect(parseHash(USERS_PATH)).toEqual({ kind: 'users' });
+    expect(screenOf({ kind: 'users' })).toEqual({ title: 'Użytkownicy i dostęp', parent: SETTINGS_PATH });
+    expect(activeTab({ kind: 'users' })).toBe('prog' as TabKey);
   });
 
   it('zdrowie i bezpieczeństwo ma własny adres i wraca do ustawień', () => {

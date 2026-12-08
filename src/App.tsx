@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { downloadBackup } from './backup';
 import { ALL, BUILTIN, EX, ex } from './data/exercises';
 import { pruneUnknownCatalog, registerCatalog, restoreCatalog, syncCatalog } from './data/catalog/adopt';
 import { daily as statsDaily, statsScreen, track } from './stats';
@@ -155,6 +156,7 @@ const CalendarPage = lazy(() => import('./components/Calendar'));
  * gdy jest jakaś współpraca.
  */
 const LinkPages = lazy(() => import('./components/Link'));
+const UsersPage = lazy(() => import('./account/UsersPage'));
 
 /** Zapisy, które ekrany jedzenia robią w danych treningowych. Podmieniane co render — zawsze ze świeżym stanem. */
 type BridgeWrites = Pick<GymBridge, 'setWeight' | 'setHeight' | 'setSteps'> & Required<Pick<GymBridge, 'skipWeigh'>>;
@@ -1987,27 +1989,9 @@ export default function App() {
     go(PLANS_PATH, { replace: true });
   };
 
-  /*
-   * Jedna kopia zapasowa: trening, a gdy dziennik jedzenia ma cokolwiek — także on, pod `diet`.
-   * O tym rozstrzyga zawartość bazy, nie znacznik diety: dziennik bez profilu (wpisy, plan z Excela)
-   * też musi trafić do pliku. Dieta siedzi w IndexedDB, więc jej moduł ładuje się dopiero tutaj;
-   * z pustym dziennikiem plik wygląda jak dawniej. Gdy bazy nie da się odczytać, trening i tak
-   * idzie do pliku — a komunikat mówi, czego w nim brakuje.
-   */
+  /* Jedna kopia zapasowa: trening i dziennik jedzenia (`src/backup.ts`). */
   const exportData = async () => {
-    let diet: unknown = null;
-    let dietLost = false;
-    try {
-      diet = await import('./food/backup').then((m) => m.dietBackup());
-    } catch {
-      dietLost = true;
-    }
-    const blob = new Blob([JSON.stringify(diet ? { ...state, diet } : state, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `gym-tracker-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    const { dietLost } = await downloadBackup(state);
     if (dietLost) setToastMsg(T.noDiet);
   };
 
@@ -2309,6 +2293,11 @@ export default function App() {
 
       {route.kind === 'cardio' && <CardioPage state={state} onDelete={deleteCardio} />}
       {route.kind === 'promo' && <PromoPage onToast={setToastMsg} />}
+      {route.kind === 'users' && (
+        <Suspense fallback={null}>
+          <UsersPage />
+        </Suspense>
+      )}
       {isLinkRoute(route) && (
         <LoadBoundary what={T.linkPage}>
           <Suspense fallback={<div className="empty">{pick(LOADING, daySeed())}</div>}>

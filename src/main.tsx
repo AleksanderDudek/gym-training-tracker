@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
+import { AccountGate } from './account/Gate';
 import App from './App';
 import { RootBoundary } from './components/RootBoundary';
 import { downloadModelInBackground } from './food/photo/background';
@@ -47,7 +48,10 @@ if (!root) throw new Error('Brak elementu #root w index.html');
 createRoot(root).render(
   <StrictMode>
     <RootBoundary>
-      <App />
+      {/* Konta (rejestracja, logowanie, dostęp) — tylko gdy build je włącza; inaczej sama aplikacja. */}
+      <AccountGate>
+        <App />
+      </AccountGate>
     </RootBoundary>
   </StrictMode>,
 );

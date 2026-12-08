@@ -1,0 +1,58 @@
+/* Konta: ekrany logowania i bramki, karta konta, panel użytkowników. Prefiks ac-, same tokeny kolorów
+   (ciemny wygląd dostaje je z :root). */
+.ac{padding-top:max(28px,env(safe-area-inset-top));padding-bottom:40px;max-width:440px}
+.ac-brand{font-family:var(--display);font-size:13px;letter-spacing:.14em;color:var(--ink-soft);margin:0 0 6px}
+.ac-title{font-family:var(--display);font-size:28px;line-height:1.1;margin:0 0 8px;outline:none}
+.ac-lead{color:var(--ink-soft);margin:0 0 14px;line-height:1.45}
+.ac-mode{margin-bottom:14px}
+.ac-form{display:grid;gap:12px;margin-bottom:12px}
+.ac-field input[type=email],.ac-field input[type=password],.ac-field input[type=text]{width:100%;padding:11px 10px;
+  font:inherit;font-size:17px;border:1px solid var(--edge);border-radius:var(--r);background:var(--field);color:var(--ink);
+  box-sizing:border-box}
+.ac-field span{font-size:13px}
+.ac-code{font-family:var(--display);letter-spacing:.3em;font-size:22px!important}
+.ac-hint{margin:-6px 0 0}
+.ac-show{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink-soft);min-height:44px;margin-top:-6px}
+.ac-show input{width:22px;height:22px;margin:0}
+.ac-error{color:var(--warn);font-weight:600;margin:0;min-height:0}
+.ac-error:empty{display:none}
+.ac-info{background:var(--c-blue-bg);color:var(--c-blue-ink);border-left:3px solid var(--c-blue-ink);padding:10px 12px;
+  margin:0 0 12px;font-size:14px;line-height:1.4}
+.ac-info:empty{display:none}
+.ac-link{padding-left:0;padding-right:0;border-color:transparent}
+.ac-small{margin-top:4px}
+.ac-note{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}
+
+/* Karta „Konto” w Ustawieniach */
+.ac-card-email{font-weight:600;color:var(--ink);word-break:break-all}
+.ac-card .btnrow{margin-top:6px}
+.ac-card form{display:grid;gap:10px;margin-top:10px}
+/* Usunięcie i blokada: obrys w kolorze ostrzeżenia; potwierdzenie — wypełnione, tekst jak na przycisku głównym. */
+.btn.ghost.ac-danger{color:var(--warn);border-color:var(--warn)}
+.btn.ac-danger-fill{background:var(--warn);border-color:var(--warn);color:var(--on-strong)}
+
+/* Panel administratora */
+.ac-users-counts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 12px}
+.ac-users-counts div{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r);padding:8px 6px;text-align:center}
+.ac-users-counts b{display:block;font-family:var(--display);font-size:20px;color:var(--ink)}
+.ac-users-counts span{font-size:12px;color:var(--ink-soft)}
+.ac-users-search input{width:100%;padding:11px 10px;font:inherit;font-size:17px;border:1px solid var(--edge);
+  border-radius:var(--r);background:var(--field);color:var(--ink);box-sizing:border-box}
+.ac-users-list{list-style:none;margin:0;padding:0}
+.ac-user{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--c-green);border-radius:var(--r);
+  padding:10px 12px;margin-bottom:8px}
+.ac-user[data-access=blocked]{border-left-color:var(--warn)}
+.ac-user[data-access=pending]{border-left-color:var(--c-gold)}
+.ac-user-email{font-weight:600;word-break:break-all;margin:0 0 2px}
+.ac-user-meta{font-size:13px;color:var(--ink-soft);margin:0 0 6px}
+.ac-user-tags{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 6px}
+.ac-tag{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink-soft)}
+.ac-tag-blocked{color:var(--warn);border-color:var(--warn)}
+.ac-tag-pending{color:var(--c-gold-ink);border-color:var(--c-gold-ink)}
+.ac-tag-allowed{color:var(--ok);border-color:var(--ok)}
+.ac-user-note{font-size:13px;margin:0 0 6px;color:var(--ink)}
+.ac-user-edit{display:grid;gap:8px;margin-top:8px}
+.ac-user-edit input{width:100%;padding:10px;font:inherit;font-size:16px;border:1px solid var(--edge);border-radius:var(--r);
+  background:var(--field);color:var(--ink);box-sizing:border-box}
+.ac-toggle{display:flex;align-items:flex-start;gap:10px;min-height:44px;font-size:14px}
+.ac-toggle input{width:22px;height:22px;margin:2px 0 0;flex:none}

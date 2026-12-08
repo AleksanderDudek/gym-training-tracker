@@ -11,6 +11,7 @@ import {
   groupLabel,
   ladderFor,
 } from '../data/exercises';
+import { AccountCard } from '../account/AccountCard';
 import { acwr } from '../engine/math';
 import { P, exercisesByGroup } from '../engine/plan';
 import { ExerciseCard } from './ExerciseCard';
@@ -538,6 +539,8 @@ export function SettingsView({
 
   return (
     <>
+      {/* Konto (gdy konta są włączone): kto jest zalogowany — pierwsze, czego się tu szuka. */}
+      <AccountCard onToast={onToast} />
       {/* Polecenie na samej górze: ustawienia odwiedza ten, kto już aplikację zna i lubi. */}
       <PromoCard />
       <LanguageCard />
