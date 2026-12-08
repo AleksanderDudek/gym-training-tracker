@@ -24,9 +24,22 @@ const setAuto = (on: boolean) => sql(`update private.app_settings set auto_appro
 // Ustawienie jest wspólne dla całej bazy: po tym pliku zawsze wraca do domyślnego.
 afterAll(() => setAuto(true));
 
+type Client = Awaited<ReturnType<typeof userClient>>;
+
+/** Włącza TOTP i podaje kod — sesja przechodzi na aal2. Zwraca sekret (do kolejnych kodów). */
+async function enrollTotp(u: Client): Promise<string> {
+  const enrolled = await u.client.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'test' });
+  expect(enrolled.error).toBeNull();
+  const secret = enrolled.data!.type === 'totp' ? enrolled.data!.totp.secret : '';
+  expect((await u.client.auth.mfa.challengeAndVerify({ factorId: enrolled.data!.id, code: await totp(secret) })).error).toBeNull();
+  return secret;
+}
+
+/** Administrator z aplikacją uwierzytelniającą i sesją aal2 — tylko taki zarządza dostępem. */
 async function adminClient() {
   const a = await userClient();
   makeAdmin(a.id);
+  await enrollTotp(a);
   return a;
 }
 
@@ -157,19 +170,31 @@ describe('administrator', () => {
     expect((await (await userClient()).client.rpc('app_account')).data).toMatchObject({ access: 'allowed' });
   });
 
-  it('administrator z MFA zarządza dopiero po kodzie (aal2)', async () => {
+  it('sesja z samym hasłem (aal1) niczym nie zarządza — ani lista, ani blokada, ani ustawienie', async () => {
     const boss = await adminClient();
-    const enrolled = await boss.client.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'test' });
-    const factorId = enrolled.data!.id;
-    const secret = enrolled.data!.type === 'totp' ? enrolled.data!.totp.secret : '';
-    expect((await boss.client.auth.mfa.challengeAndVerify({ factorId, code: await totp(secret) })).error).toBeNull();
+    const u = await userClient();
     expect((await boss.client.rpc('admin_users')).error).toBeNull();
 
     const pw = anon();
     expect((await pw.auth.signInWithPassword({ email: boss.email, password: 'correct horse battery 9' })).error).toBeNull();
     expect((await pw.rpc('admin_users')).error?.message).toBe('mfa_required');
+    expect((await pw.rpc('admin_set_access', { p_user: u.id, p_access: 'blocked' })).error?.message).toBe('mfa_required');
+    expect((await pw.rpc('admin_set_auto_approve', { p_on: false })).error?.message).toBe('mfa_required');
+    expect(sql(`select count(*) from private.app_members where user_id = '${u.id}'`)).toBe('0');
+    expect(sql('select auto_approve from private.app_settings')).toBe('t');
     // Własne konto (dostęp do aplikacji) działa i bez kodu.
     expect((await pw.rpc('app_account')).data).toMatchObject({ access: 'allowed', admin: true });
+  }, 20_000);
+
+  it('administrator bez aplikacji uwierzytelniającej musi ją najpierw włączyć', async () => {
+    const boss = await userClient();
+    makeAdmin(boss.id);
+    const u = await userClient();
+    expect((await boss.client.rpc('admin_users')).error?.message).toBe('mfa_enroll');
+    expect((await boss.client.rpc('admin_set_access', { p_user: u.id, p_access: 'blocked' })).error?.message).toBe('mfa_enroll');
+    expect((await boss.client.rpc('admin_set_auto_approve', { p_on: false })).error?.message).toBe('mfa_enroll');
+    await enrollTotp(boss);
+    expect((await boss.client.rpc('admin_users')).error).toBeNull();
   }, 20_000);
 });
 
@@ -189,6 +214,28 @@ describe('usuwanie konta', () => {
     expect((await u.client.rpc('app_delete_account')).error?.message).toBe('coach_account');
     expect((await service().auth.admin.getUserById(u.id)).data.user?.id).toBe(u.id);
   });
+
+  it('administrator najpierw traci rolę; zablokowany nie zdejmie blokady, zakładając konto od nowa', async () => {
+    const boss = await adminClient();
+    expect((await boss.client.rpc('app_delete_account')).error?.message).toBe('admin_account');
+    expect((await service().auth.admin.getUserById(boss.id)).data.user?.id).toBe(boss.id);
+
+    const u = await userClient();
+    await boss.client.rpc('admin_set_access', { p_user: u.id, p_access: 'blocked' });
+    expect((await u.client.rpc('app_delete_account')).error?.message).toBe('blocked');
+    expect((await service().auth.admin.getUserById(u.id)).data.user?.id).toBe(u.id);
+  }, 20_000);
+
+  it('konto z MFA usuwa się tylko z sesji z kodem', async () => {
+    const u = await userClient();
+    await enrollTotp(u);
+    const pw = anon();
+    expect((await pw.auth.signInWithPassword({ email: u.email, password: 'correct horse battery 9' })).error).toBeNull();
+    expect((await pw.rpc('app_delete_account')).error?.message).toBe('mfa_required');
+    expect((await service().auth.admin.getUserById(u.id)).data.user?.id).toBe(u.id);
+    expect((await u.client.rpc('app_delete_account')).error).toBeNull();
+    expect((await service().auth.admin.getUserById(u.id)).data.user).toBeNull();
+  }, 20_000);
 });
 
 /** TOTP (RFC 6238, SHA-1, 6 cyfr, 30 s) — kod z sekretu w base32, jak aplikacja uwierzytelniająca. */

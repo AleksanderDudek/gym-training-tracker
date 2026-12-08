@@ -25,6 +25,11 @@ export function auth(): Promise<GoTrueClient> {
         detectSessionInUrl: false,
         flowType: 'pkce',
       }),
+    (e: unknown) => {
+      // Kawałek nie doszedł (bez sieci przy pierwszym użyciu) — następna próba ładuje od nowa.
+      client = null;
+      throw e;
+    },
   );
   return client;
 }

@@ -5,7 +5,7 @@ import { isRpcError } from '../link/rpc';
 import { SETTINGS_PATH } from '../routing';
 import { fetchUsers, setAutoApprove, setUserAccess } from './api';
 import type { ListedUser, UsersOverview } from './api';
-import { auth } from './client';
+import { auth, authFail } from './client';
 import { accountsOn } from './config';
 import { accessToken } from './session';
 import type { Access } from './store';
@@ -55,6 +55,13 @@ const T = text({
     mfaCode: 'Kod (6 cyfr)',
     mfaGo: 'Potwierdź',
     mfaBad: 'Zły albo wygasły kod. Wpisz aktualny.',
+    enrollTitle: 'Włącz logowanie dwuetapowe',
+    enrollLead:
+      'Panel pokazuje adresy wszystkich użytkowników, więc poza hasłem wymaga kodu z aplikacji uwierzytelniającej (np. Google Authenticator, 1Password). Po włączeniu inne urządzenia z tym kontem trzeba będzie zalogować ponownie.',
+    enrollStart: 'Pokaż kod QR',
+    qr: 'Kod QR do aplikacji uwierzytelniającej',
+    secret: 'Albo wpisz w niej ten klucz:',
+    enrollCode: 'Kod z aplikacji (6 cyfr)',
     saved: 'Zapisane.',
   },
   en: {
@@ -98,6 +105,13 @@ const T = text({
     mfaCode: 'Code (6 digits)',
     mfaGo: 'Confirm',
     mfaBad: 'Wrong or expired code. Enter the current one.',
+    enrollTitle: 'Turn on two-step sign-in',
+    enrollLead:
+      'The panel shows every user’s email address, so besides the password it needs a code from an authenticator app (e.g. Google Authenticator, 1Password). Once it’s on, other devices with this account will need to sign in again.',
+    enrollStart: 'Show the QR code',
+    qr: 'QR code for the authenticator app',
+    secret: 'Or enter this key in it:',
+    enrollCode: 'Code from the app (6 digits)',
     saved: 'Saved.',
   },
 });
@@ -109,44 +123,96 @@ const day = (iso: string | null): string =>
 
 type Load = { kind: 'loading' } | { kind: 'ready'; data: UsersOverview } | { kind: 'error'; code: string };
 
-/** Logowanie dwuetapowe w samym panelu: funkcje administratora wymagają sesji aal2. */
-function MfaStep({ onDone }: { onDone: () => void }) {
+/**
+ * Logowanie dwuetapowe w samym panelu: funkcje administratora wymagają sesji aal2.
+ * `enroll` — konto nie ma jeszcze aplikacji uwierzytelniającej: najpierw kod QR i klucz, potem
+ * pierwszy kod (on też podnosi sesję do aal2). Zakładanie zaczyna się od przycisku, nie samo.
+ */
+function MfaStep({ enroll, onDone }: { enroll: boolean; onDone: () => void }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const [setup, setSetup] = useState<{ factorId: string; qr: string; secret: string } | null>(null);
+
+  const start = async () => {
     setBusy(true);
     setError(null);
     try {
       const a = await auth();
-      const factors = await a.mfa.listFactors();
-      const factor = factors.data?.totp[0];
-      const r = factor ? await a.mfa.challengeAndVerify({ factorId: factor.id, code: code.replace(/\D/g, '') }) : null;
-      if (r && !r.error) onDone();
-      else setError(T.mfaBad);
+      // Porzucone wcześniejsze próby (niepotwierdzone) zajmują nazwę — sprzątamy je przed nową.
+      const listed = await a.mfa.listFactors();
+      for (const f of listed.data?.all ?? []) if (f.status === 'unverified') await a.mfa.unenroll({ factorId: f.id });
+      const { data, error: e } = await a.mfa.enroll({ factorType: 'totp', friendlyName: 'GYM TRACKER' });
+      if (e || !data || data.type !== 'totp') setError(e && authFail(e) === 'offline' ? T.offline : T.failed);
+      else setSetup({ factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
     } catch {
       setError(T.offline);
     } finally {
       setBusy(false);
     }
   };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const digits = code.replace(/\D/g, '');
+    if (digits.length !== 6) {
+      setError(AT.codeFormat);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const a = await auth();
+      const factorId = setup?.factorId ?? (await a.mfa.listFactors()).data?.totp[0]?.id;
+      if (!factorId) {
+        setError(T.failed);
+        return;
+      }
+      const r = await a.mfa.challengeAndVerify({ factorId, code: digits });
+      if (!r.error) onDone();
+      else setError(authFail(r.error) === 'offline' ? T.offline : T.mfaBad);
+    } catch {
+      setError(T.offline);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const asking = !enroll || setup !== null;
   return (
     <form className="grp ac-form" onSubmit={(e) => void submit(e)} noValidate>
-      <h2>{T.mfaTitle}</h2>
-      <p className="tight">{T.mfaLead}</p>
-      <label className="fld ac-field">
-        <span>{T.mfaCode}</span>
-        <input type="text" className="ac-code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => setCode(e.target.value)} />
-      </label>
-      {error && (
-        <p className="ac-error" role="alert">
-          {error}
-        </p>
+      <h2>{enroll ? T.enrollTitle : T.mfaTitle}</h2>
+      <p className="tight">{enroll ? T.enrollLead : T.mfaLead}</p>
+      {setup && (
+        <div className="ac-mfa-setup">
+          <img className="ac-qr" src={setup.qr} alt={T.qr} width={176} height={176} />
+          <p className="hint">{T.secret}</p>
+          <code className="ac-secret">{setup.secret}</code>
+        </div>
       )}
-      <button type="submit" className="btn" disabled={busy}>
-        {busy ? AT.busy : T.mfaGo}
-      </button>
+      {asking && (
+        <label className="fld ac-field">
+          <span>{enroll ? T.enrollCode : T.mfaCode}</span>
+          <input type="text" className="ac-code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => setCode(e.target.value)} />
+        </label>
+      )}
+      <p className="ac-error" role="alert">
+        {error ?? ''}
+      </p>
+      <div className="btnrow">
+        {asking ? (
+          <button type="submit" className="btn" disabled={busy}>
+            {busy ? AT.busy : T.mfaGo}
+          </button>
+        ) : (
+          <button type="button" className="btn" disabled={busy} onClick={() => void start()}>
+            {busy ? AT.busy : T.enrollStart}
+          </button>
+        )}
+        <a className="btn ghost sm" href={SETTINGS_PATH}>
+          {T.back}
+        </a>
+      </div>
     </form>
   );
 }
@@ -295,8 +361,8 @@ export default function UsersPage() {
         <p className="tight">{T.lead}</p>
       </div>
 
-      {load.kind === 'error' && load.code === 'mfa_required' ? (
-        <MfaStep onDone={() => setReload((n) => n + 1)} />
+      {load.kind === 'error' && (load.code === 'mfa_required' || load.code === 'mfa_enroll') ? (
+        <MfaStep key={load.code} enroll={load.code === 'mfa_enroll'} onDone={() => setReload((n) => n + 1)} />
       ) : load.kind === 'error' ? (
         <div className="grp">
           <p className="tight" role="alert">

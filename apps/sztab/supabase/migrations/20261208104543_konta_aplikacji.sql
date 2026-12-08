@@ -8,9 +8,9 @@
 --   * Stan domyślny nowego użytkownika bierze się z ustawienia `auto_approve` (domyślnie: dostęp).
 --     Wiersz powstaje przy pierwszym `app_account()` — bez wyzwalacza na `auth.users`, bo błąd
 --     w nim zablokowałby też rejestrację prowadzących.
---   * Funkcje administratora wymagają roli z `private.app_admins` i — gdy konto ma MFA — sesji aal2
---     (`authz.mfa_ok()`, jak w Sztabie). Pierwszego administratora dopisuje właściciel ręcznie
---     (instrukcja w spec), bo repozytorium jest publiczne.
+--   * Funkcje administratora wymagają roli z `private.app_admins` i zawsze sesji aal2 — administrator
+--     bez aplikacji uwierzytelniającej włącza ją w panelu. Pierwszego administratora dopisuje
+--     właściciel ręcznie (instrukcja w spec), bo repozytorium jest publiczne.
 --   * Uprawnienia jawnie: nowe projekty w chmurze nie dają ról domyślnych praw (migracja
 --     `…_jawne_uprawnienia`), a lokalny Supabase daje wszystko — tu nic nie zależy od domyślnych.
 
@@ -48,7 +48,11 @@ revoke all on table private.app_settings, private.app_members, private.app_admin
 
 -- ── Pomocnicze (niewystawione) ─────────────────────────────────────────────────────────
 
--- Administrator aplikacji z sesją wystarczającą do zarządzania — inaczej błąd z kodem.
+-- Administrator aplikacji z sesją aal2 — inaczej błąd z kodem. Celowo ostrzej niż
+-- `authz.mfa_ok()` (ta przepuszcza konta bez MFA): panel pokazuje adresy wszystkich
+-- użytkowników, więc samo hasło albo kod z maila do zmiany hasła nie wystarczą.
+-- `mfa_enroll` — administrator nie ma jeszcze aplikacji uwierzytelniającej; `mfa_required` — ma,
+-- ale ta sesja nie podała kodu.
 create function private.app_require_admin() returns void
 language plpgsql stable security definer set search_path = '' as $$
 begin
@@ -56,7 +60,12 @@ begin
     or not exists (select 1 from private.app_admins a where a.user_id = (select auth.uid())) then
     raise exception 'forbidden' using errcode = 'P0001';
   end if;
-  if not authz.mfa_ok() then raise exception 'mfa_required' using errcode = 'P0001'; end if;
+  if coalesce(auth.jwt() ->> 'aal', '') <> 'aal2' then
+    if exists (select 1 from auth.mfa_factors f where f.user_id = (select auth.uid()) and f.status = 'verified') then
+      raise exception 'mfa_required' using errcode = 'P0001';
+    end if;
+    raise exception 'mfa_enroll' using errcode = 'P0001';
+  end if;
 end $$;
 
 -- Stan, który dostaje nowy użytkownik, zanim administrator cokolwiek zdecyduje.
@@ -93,16 +102,31 @@ begin
   );
 end $$;
 
--- Usunięcie własnego konta. Konto prowadzącego Sztabu usuwa się w Sztabie (kaskada zabrałaby
--- jego współprace bez pytania).
+-- Usunięcie własnego konta. Odmowy, każda z kodem:
+--   mfa_required  — konto z MFA usuwa się tylko z sesji z kodem (jak `coach_delete_account`);
+--   coach_account — konto prowadzącego Sztabu usuwa się w Sztabie (kaskada zabrałaby jego
+--                   współprace bez pytania);
+--   admin_account — administrator najpierw traci rolę (SQL właściciela), żeby nie zostać bez
+--                   administratora;
+--   blocked       — zablokowany nie zdejmie blokady, usuwając konto i zakładając je od nowa.
 create function public.app_delete_account() returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := (select auth.uid());
 begin
   if me is null then raise exception 'not_signed_in' using errcode = 'P0001'; end if;
+  if coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) then
+    raise exception 'anonymous' using errcode = 'P0001';
+  end if;
+  if not authz.mfa_ok() then raise exception 'mfa_required' using errcode = 'P0001'; end if;
   if exists (select 1 from public.coaches c where c.id = me) then
     raise exception 'coach_account' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from private.app_admins a where a.user_id = me) then
+    raise exception 'admin_account' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from private.app_members m where m.user_id = me and m.access = 'blocked') then
+    raise exception 'blocked' using errcode = 'P0001';
   end if;
   delete from auth.users where id = me;
 end $$;

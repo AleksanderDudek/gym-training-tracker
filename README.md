@@ -625,7 +625,9 @@ posiłków ani wyników, te zostają na telefonie (spec: `docs/superpowers/specs
 - **Dostęp**: domyślnie każdy zarejestrowany go ma (przełącznik „Nowi użytkownicy od razu z dostępem”).
   Zablokowany widzi „Dostęp wstrzymany” z kopią swoich danych i wylogowaniem.
 - **Zarządzanie**: Ustawienia → Konto → „Użytkownicy i dostęp” (`#/uzytkownicy`, tylko administrator):
-  liczby, filtr, wyszukiwanie, blokada z notatką, przywrócenie, zatwierdzanie. Konto z MFA podaje kod.
+  liczby, filtr, wyszukiwanie, blokada z notatką, przywrócenie, zatwierdzanie. Panel wymaga zawsze
+  logowania dwuetapowego (sesja `aal2`): administrator bez aplikacji uwierzytelniającej włącza ją
+  w panelu (kod QR i klucz), z nią — podaje kod.
 - **Baza**: migracja `apps/sztab/supabase/migrations/…_konta_aplikacji.sql` (tabele w `private`, tylko
   funkcje RPC), testy `npm run test:db -w @gymtracker/sztab`.
 
@@ -637,6 +639,8 @@ posiłków ani wyników, te zostają na telefonie (spec: `docs/superpowers/specs
 4. `npx supabase db push --remote` w `apps/sztab`.
 5. Pierwszy administrator (SQL Editor, po założeniu konta w aplikacji):
    `insert into private.app_admins (user_id) select id from auth.users where email = 'twój@adres';`
+   Potem w aplikacji Ustawienia → Konto → „Użytkownicy i dostęp” — włącz logowanie dwuetapowe
+   (albo podaj kod, jeśli to konto ma je już ze Sztabu).
 6. Zmienna repozytorium `ACCOUNTS=on`, potem `git push`.
 
 ## Przekąski ruchowe

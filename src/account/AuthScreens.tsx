@@ -26,10 +26,24 @@ type Step =
   | { kind: 'reset'; email: string }
   | { kind: 'newPassword' };
 
-function Frame({ title, lead, children }: { title: string; lead?: ReactNode; children: ReactNode }) {
+function Frame({
+  title,
+  lead,
+  info,
+  focusKey,
+  children,
+}: {
+  title: string;
+  lead?: ReactNode;
+  /** Komunikat w regionie `status` — ten sam element przez wszystkie kroki, więc czytnik go ogłasza. */
+  info?: string | null;
+  /** Krok — przy zmianie fokus wraca na tytuł, także gdy dwa kroki mają ten sam tytuł. */
+  focusKey?: string;
+  children: ReactNode;
+}) {
   const heading = useRef<HTMLHeadingElement>(null);
   // Nowy krok — fokus na jego tytuł: czytnik ekranu mówi, gdzie jesteśmy, a nie milknie.
-  useEffect(() => heading.current?.focus({ preventScroll: true }), [title]);
+  useEffect(() => heading.current?.focus({ preventScroll: true }), [title, focusKey]);
   return (
     <main className="wrap ac">
       <p className="ac-brand" aria-hidden="true">
@@ -39,6 +53,9 @@ function Frame({ title, lead, children }: { title: string; lead?: ReactNode; chi
         {title}
       </h1>
       {lead && <p className="ac-lead">{lead}</p>}
+      <p className="ac-info" role="status">
+        {info ?? ''}
+      </p>
       {children}
     </main>
   );
@@ -93,14 +110,23 @@ function PasswordField({
   );
 }
 
-function EmailField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function EmailField({
+  value,
+  onChange,
+  autoComplete = 'email',
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  /** Przy logowaniu `username` — tak menedżery haseł łączą adres z zapisanym hasłem. */
+  autoComplete?: 'email' | 'username';
+}) {
   return (
     <label className="fld ac-field">
       <span>{AT.email}</span>
       <input
         type="email"
         inputMode="email"
-        autoComplete="email"
+        autoComplete={autoComplete}
         autoCapitalize="none"
         spellCheck={false}
         maxLength={254}
@@ -237,7 +263,7 @@ export function AuthScreens({ notice, recovering, onRecovered }: { notice: Email
       });
     };
     return (
-      <Frame title={signingUp ? AT.signUp : AT.signIn} lead={AT.lead}>
+      <Frame title={signingUp ? AT.signUp : AT.signIn} lead={AT.lead} info={info} focusKey={step.kind}>
         <div className="seg ac-mode" role="group" aria-label={AT.mode}>
           {(['signup', 'signin'] as const).map((m) => (
             <button
@@ -253,13 +279,8 @@ export function AuthScreens({ notice, recovering, onRecovered }: { notice: Email
             </button>
           ))}
         </div>
-        {info && (
-          <p className="ac-info" role="status">
-            {info}
-          </p>
-        )}
         <form onSubmit={submit} noValidate className="ac-form">
-          <EmailField value={email} onChange={setEmail} />
+          <EmailField value={email} onChange={setEmail} autoComplete={signingUp ? 'email' : 'username'} />
           <PasswordField
             label={AT.password}
             value={password}
@@ -301,12 +322,7 @@ export function AuthScreens({ notice, recovering, onRecovered }: { notice: Email
         if (r !== 'ok') fail(r);
       });
     return (
-      <Frame title={AT.codeTitle} lead={AT.codeLead(step.email)}>
-        {info && (
-          <p className="ac-info" role="status">
-            {info}
-          </p>
-        )}
+      <Frame title={AT.codeTitle} lead={AT.codeLead(step.email)} info={info} focusKey={step.kind}>
         <form
           className="ac-form"
           noValidate
@@ -334,7 +350,7 @@ export function AuthScreens({ notice, recovering, onRecovered }: { notice: Email
 
   if (step.kind === 'forgot') {
     return (
-      <Frame title={AT.forgotTitle} lead={AT.forgotLead}>
+      <Frame title={AT.forgotTitle} lead={AT.forgotLead} info={info} focusKey={step.kind}>
         <form
           className="ac-form"
           noValidate
@@ -365,12 +381,7 @@ export function AuthScreens({ notice, recovering, onRecovered }: { notice: Email
 
   if (step.kind === 'reset') {
     return (
-      <Frame title={AT.forgotTitle} lead={AT.resetLead(step.email)}>
-        {info && (
-          <p className="ac-info" role="status">
-            {info}
-          </p>
-        )}
+      <Frame title={AT.forgotTitle} lead={AT.resetLead(step.email)} info={info} focusKey={step.kind}>
         <form
           className="ac-form"
           noValidate
@@ -420,7 +431,7 @@ export function AuthScreens({ notice, recovering, onRecovered }: { notice: Email
   }
 
   return (
-    <Frame title={AT.newPasswordTitle} lead={AT.newPasswordLead}>
+    <Frame title={AT.newPasswordTitle} lead={AT.newPasswordLead} info={info} focusKey={step.kind}>
       <form
         className="ac-form"
         noValidate
@@ -446,52 +457,88 @@ export function AuthScreens({ notice, recovering, onRecovered }: { notice: Email
           {busy ? AT.busy : AT.setPassword}
         </button>
       </form>
+      {/* Wyjście bez nowego hasła: wylogowanie, potem zwykły ekran logowania. */}
+      <button
+        type="button"
+        className="btn ghost sm ac-link"
+        disabled={busy}
+        onClick={() =>
+          void run(async () => {
+            await signOut();
+            onRecovered();
+          })
+        }
+      >
+        {AT.cancelReset}
+      </button>
     </Frame>
   );
 }
 
 /** Zablokowany albo czekający: dlaczego, co z danymi, i co da się zrobić. */
 export function NoAccess({ memo }: { memo: AccountMemo }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<null | 'check' | 'save' | 'out'>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const blocked = memo.access === 'blocked';
+  const run = async (what: 'check' | 'save' | 'out', job: () => Promise<string | null>) => {
+    if (busy) return;
+    setBusy(what);
+    try {
+      setMsg(await job());
+    } finally {
+      setBusy(null);
+    }
+  };
   return (
-    <Frame title={blocked ? AT.blockedTitle : AT.pendingTitle} lead={blocked ? AT.blockedLead(memo.email) : AT.pendingLead(memo.email)}>
+    <Frame
+      title={blocked ? AT.blockedTitle : AT.pendingTitle}
+      lead={blocked ? AT.blockedLead(memo.email) : AT.pendingLead(memo.email)}
+      info={msg}
+    >
       <p className="hint">{AT.dataStays}</p>
-      <p className="ac-info" role="status">
-        {msg ?? ''}
-      </p>
       <div className="actions">
         <button
           type="button"
           className="btn wide"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            const r = await checkAccess();
-            setBusy(false);
+          disabled={busy !== null}
+          onClick={() =>
             // Gdy dostęp wrócił, bramka sama otworzy aplikację — tu zostaje tylko „bez zmian”.
-            setMsg(r === 'offline' ? AT.offlineCheck : AT.stillBlocked);
-          }}
+            void run('check', async () => ((await checkAccess()) === 'offline' ? AT.offlineCheck : AT.stillBlocked))
+          }
         >
-          {busy ? AT.busy : AT.checkAgain}
+          {busy === 'check' ? AT.busy : AT.checkAgain}
         </button>
         <button
           type="button"
           className="btn ghost wide"
-          onClick={async () => {
-            const saved = await store.get();
-            if (!saved) {
-              setMsg(AT.nothingToSave);
-              return;
-            }
-            await downloadBackup(saved);
-          }}
+          disabled={busy !== null}
+          onClick={() =>
+            void run('save', async () => {
+              try {
+                const saved = await store.get();
+                if (!saved) return AT.nothingToSave;
+                const { dietLost } = await downloadBackup(saved);
+                return dietLost ? AT.savedNoDiet : AT.saved;
+              } catch {
+                return AT.saveFailed;
+              }
+            })
+          }
         >
-          {AT.download}
+          {busy === 'save' ? AT.busy : AT.download}
         </button>
-        <button type="button" className="btn ghost wide" onClick={() => void signOut()}>
-          {AT.signOut}
+        <button
+          type="button"
+          className="btn ghost wide"
+          disabled={busy !== null}
+          onClick={() =>
+            void run('out', async () => {
+              await signOut();
+              return null;
+            })
+          }
+        >
+          {busy === 'out' ? AT.signingOut : AT.signOut}
         </button>
       </div>
     </Frame>

@@ -3,7 +3,7 @@ import { deleteOwnAccount, fetchAccount } from './api';
 import { auth, authFail, resetAuthClient } from './client';
 import type { AuthFail } from './client';
 import { returnUrl } from './config';
-import { AUTH_STORAGE_KEY, readAccount, writeAccount } from './store';
+import { AUTH_STORAGE_KEY, readAccount, setRecoveryPending, writeAccount } from './store';
 
 /**
  * Operacje konta: logowanie, rejestracja z kodem, reset hasła, wylogowanie, usunięcie konta
@@ -23,6 +23,18 @@ async function client(): Promise<AuthClient | null> {
   }
 }
 
+/**
+ * Pokolenie sesji: rośnie przy wylogowaniu i przy każdym nowym zalogowaniu. Sprawdzenie dostępu
+ * zaczęte w starym pokoleniu niczego już nie zapisze ani nikogo nie wyloguje — inaczej odpowiedź,
+ * która przyszła po „Wyloguj”, przywróciłaby konto bez sesji, a spóźnione „brak sesji” sprzed
+ * logowania wylogowałoby kogoś, kto właśnie się zalogował.
+ */
+let epoch = 0;
+let inflight: { epoch: number; result: Promise<CheckResult> } | null = null;
+
+/** Ile wylogowanie czeka na serwer (unieważnienie sesji), zanim i tak wyczyści urządzenie. */
+const SIGN_OUT_WAIT_MS = 3000;
+
 const remember = (session: Session, access: Awaited<ReturnType<typeof fetchAccount>> | null) =>
   writeAccount({
     userId: session.user.id,
@@ -34,9 +46,15 @@ const remember = (session: Session, access: Awaited<ReturnType<typeof fetchAccou
 
 /** Sesja usunięta z urządzenia — także wtedy, gdy serwer nie odpowiada (wylogowanie bez sieci). */
 async function forget(a: AuthClient | null): Promise<void> {
+  epoch += 1;
+  setRecoveryPending(false);
   if (a) {
-    await a.stopAutoRefresh().catch(() => {});
-    await a.signOut({ scope: 'local' }).catch(() => {});
+    const library = (async () => {
+      await a.stopAutoRefresh().catch(() => {});
+      await a.signOut({ scope: 'local' }).catch(() => {});
+    })();
+    // Słaba sieć nie trzyma przycisku „Wyloguj”: po chwili urządzenie czyści się samo.
+    await Promise.race([library, new Promise((r) => window.setTimeout(r, SIGN_OUT_WAIT_MS))]);
   }
   try {
     for (const key of [AUTH_STORAGE_KEY, `${AUTH_STORAGE_KEY}-code-verifier`, `${AUTH_STORAGE_KEY}-user`]) localStorage.removeItem(key);
@@ -52,12 +70,27 @@ export type CheckResult = 'ok' | 'offline' | 'signed_out';
 /**
  * Pyta serwer o dostęp i zapamiętuje odpowiedź. Bez sieci zostawia, co było (bramka wpuszcza
  * według ostatniej odpowiedzi). Nieważny token: jedna próba odświeżenia; potem wylogowanie.
+ * Równoległe wywołania w tym samym pokoleniu sesji dostają jedno sprawdzenie.
  */
-export async function checkAccess(): Promise<CheckResult> {
+export function checkAccess(): Promise<CheckResult> {
+  if (inflight?.epoch === epoch) return inflight.result;
+  const mine = { epoch, result: runCheck(epoch) };
+  inflight = mine;
+  const done = () => {
+    if (inflight === mine) inflight = null;
+  };
+  mine.result.then(done, done);
+  return mine.result;
+}
+
+async function runCheck(at: number): Promise<CheckResult> {
+  // Pokolenie się zmieniło (wylogowanie, nowe logowanie): ten wynik już nic nie znaczy.
+  const stale = () => epoch !== at;
   const a = await client();
   if (!a) return 'offline';
   const { data, error } = await a.getSession();
   let session = data.session;
+  if (stale()) return 'offline';
   if (!session) {
     if (error && authFail(error) === 'offline') return 'offline';
     if (readAccount()) await forget(a);
@@ -65,11 +98,15 @@ export async function checkAccess(): Promise<CheckResult> {
   }
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      remember(session, await fetchAccount(session.access_token));
+      const access = await fetchAccount(session.access_token);
+      if (stale()) return 'offline';
+      remember(session, access);
       return 'ok';
     } catch (e) {
+      if (stale()) return 'offline';
       if (isRpcError(e, 'unauthorized') && attempt === 0) {
         const r = await a.refreshSession();
+        if (stale()) return 'offline';
         if (r.data.session) {
           session = r.data.session;
           continue;
@@ -92,6 +129,15 @@ export async function checkAccess(): Promise<CheckResult> {
   return 'offline';
 }
 
+/**
+ * Po udanym zalogowaniu (hasło, kod, link, nowe hasło): nowe pokolenie sesji i sprawdzenie
+ * dostępu. Serwer odrzucił świeżą sesję — błąd na ekranie, nie cichy powrót do pustego formularza.
+ */
+async function enter(): Promise<Outcome> {
+  epoch += 1;
+  return (await checkAccess()) === 'signed_out' ? 'other' : 'ok';
+}
+
 export type Outcome = 'ok' | AuthFail;
 
 export async function signIn(email: string, password: string): Promise<Outcome> {
@@ -99,8 +145,7 @@ export async function signIn(email: string, password: string): Promise<Outcome> 
   if (!a) return 'offline';
   const { error } = await a.signInWithPassword({ email: email.trim(), password });
   if (error) return authFail(error);
-  await checkAccess();
-  return 'ok';
+  return enter();
 }
 
 /** `code` — mail z kodem wysłany; `ok` — projekt nie wymaga potwierdzenia, zalogowany od razu. */
@@ -109,10 +154,7 @@ export async function signUp(email: string, password: string): Promise<'code' | 
   if (!a) return 'offline';
   const { data, error } = await a.signUp({ email: email.trim(), password, options: { emailRedirectTo: returnUrl('potwierdz') } });
   if (error) return authFail(error);
-  if (data.session) {
-    await checkAccess();
-    return 'ok';
-  }
+  if (data.session) return enter();
   // Adres z potwierdzonym kontem: Supabase odpowiada „sukcesem” bez tożsamości i maila nie wysyła.
   if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) return 'exists';
   return 'code';
@@ -128,7 +170,8 @@ export async function verifyCode(email: string, code: string, purpose: CodePurpo
   if (token.length !== 6) return 'bad_code';
   const { error } = await a.verifyOtp({ email: email.trim(), token, type: purpose === 'signup' ? 'email' : 'recovery' });
   if (error) return authFail(error);
-  if (purpose === 'signup') await checkAccess();
+  if (purpose === 'signup') return enter();
+  setRecoveryPending(true);
   return 'ok';
 }
 
@@ -151,8 +194,8 @@ export async function setNewPassword(password: string): Promise<Outcome> {
   if (!a) return 'offline';
   const { error } = await a.updateUser({ password });
   if (error) return authFail(error);
-  await checkAccess();
-  return 'ok';
+  setRecoveryPending(false);
+  return enter();
 }
 
 /** Zmiana hasła z Ustawień: obecne hasło potwierdza, że to właściciel konta, potem nowe. */
@@ -170,7 +213,11 @@ export async function signOut(): Promise<void> {
   await forget(await client());
 }
 
-export async function deleteAccount(): Promise<'ok' | 'coach_account' | 'offline' | 'other'> {
+/** Odmowy z bazy, które ekran tłumaczy po swojemu (reszta to „nie udało się”). */
+export type DeleteRefusal = 'coach_account' | 'admin_account' | 'mfa_required';
+const REFUSALS: readonly DeleteRefusal[] = ['coach_account', 'admin_account', 'mfa_required'];
+
+export async function deleteAccount(): Promise<'ok' | DeleteRefusal | 'offline' | 'other'> {
   const a = await client();
   if (!a) return 'offline';
   const { data } = await a.getSession();
@@ -178,7 +225,8 @@ export async function deleteAccount(): Promise<'ok' | 'coach_account' | 'offline
   try {
     await deleteOwnAccount(data.session.access_token);
   } catch (e) {
-    if (isRpcError(e, 'coach_account')) return 'coach_account';
+    const refusal = REFUSALS.find((r) => isRpcError(e, r));
+    if (refusal) return refusal;
     return isRpcError(e, 'offline') ? 'offline' : 'other';
   }
   await forget(a);
@@ -213,9 +261,11 @@ export async function handleEmailReturn(): Promise<EmailReturn> {
     const a = await client();
     const exchanged = a ? await a.exchangeCodeForSession(code).catch(() => null) : null;
     if (exchanged?.data.session) {
-      if (purpose === 'haslo') return 'recovery';
-      await checkAccess();
-      return 'signed_in';
+      if (purpose === 'haslo') {
+        setRecoveryPending(true);
+        return 'recovery';
+      }
+      return (await enter()) === 'ok' ? 'signed_in' : 'link_failed';
     }
   }
   return purpose === 'potwierdz' ? 'confirmed' : 'link_failed';

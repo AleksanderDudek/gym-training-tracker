@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { accountsOn, CHECK_EVERY_MS, RECHECK_AFTER_MS } from './config';
 import type { EmailReturn } from './session';
-import { AUTH_STORAGE_KEY, readAccount, useAccount } from './store';
+import { AUTH_STORAGE_KEY, readAccount, recoveryPending, useAccount } from './store';
 
 /**
  * Bramka kont: aplikacja tylko dla zalogowanych z dostępem — gdy build ma konta włączone
@@ -59,7 +59,8 @@ function useAccessChecks(signedIn: boolean): void {
 function Gate({ children }: { children: ReactNode }) {
   const memo = useAccount();
   const [notice, setNotice] = useState<EmailReturn>(null);
-  const [recovering, setRecovering] = useState(false);
+  // Zmiana hasła przerwana przeładowaniem karty wraca do kroku „nowe hasło”, zamiast wpuścić do aplikacji.
+  const [recovering, setRecovering] = useState(recoveryPending);
   useAccessChecks(memo !== null);
 
   // Powrót z linku w mailu — tylko gdy adres go niesie (bez tego biblioteka się nie ładuje).

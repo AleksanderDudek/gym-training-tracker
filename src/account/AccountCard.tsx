@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { text } from '../i18n';
 import { USERS_PATH } from '../routing';
 import { accountsOn, MIN_PASSWORD } from './config';
@@ -21,6 +21,8 @@ const T = text({
     removeAsk: 'Usunąć konto? Logowanie przestanie działać na wszystkich urządzeniach. Dane z aplikacji zostaną na tym telefonie.',
     removeYes: 'Tak, usuń konto',
     coach: 'To konto jest też kontem prowadzącego w GYM TRACKER Sztab — usuń je w Sztabie (Ustawienia → Usuń konto).',
+    admin: 'To konto administruje użytkownikami — najpierw trzeba odebrać mu tę rolę.',
+    mfa: 'To konto ma logowanie dwuetapowe. Wyloguj się i zaloguj ponownie z kodem, potem usuń konto.',
     failed: 'Nie udało się. Sprawdź połączenie i spróbuj ponownie.',
   },
   en: {
@@ -36,6 +38,8 @@ const T = text({
     removeAsk: 'Delete the account? Signing in will stop working on every device. The app’s data stays on this phone.',
     removeYes: 'Yes, delete the account',
     coach: 'This is also a coach account in GYM TRACKER Sztab — delete it in Sztab (Settings → Delete account).',
+    admin: 'This account manages users — that role has to be removed first.',
+    mfa: 'This account uses two-step sign-in. Sign out, sign in again with the code, then delete the account.',
     failed: 'That didn’t work. Check your connection and try again.',
   },
 });
@@ -48,14 +52,20 @@ export function AccountCard({ onToast }: { onToast: (m: string) => void }) {
   const [next, setNext] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  // Każde otwarcie i zamknięcie formularza to nowa sprawa: wynik, który przyszedł po „Anuluj”, nic nie zmienia.
+  const job = useRef(0);
   if (!accountsOn() || !memo) return null;
 
-  const close = () => {
-    setMode('idle');
+  const open = (m: 'idle' | 'password' | 'delete') => {
+    job.current += 1;
+    setMode(m);
     setCurrent('');
     setNext('');
     setError(null);
+    setBusy(false);
   };
+  const close = () => open('idle');
 
   return (
     <div className="grp ac-card">
@@ -72,13 +82,21 @@ export function AccountCard({ onToast }: { onToast: (m: string) => void }) {
               {T.users}
             </a>
           )}
-          <button type="button" className="btn ghost sm" onClick={() => setMode('password')}>
+          <button type="button" className="btn ghost sm" onClick={() => open('password')}>
             {T.change}
           </button>
-          <button type="button" className="btn ghost sm" onClick={() => void signOut()}>
-            {AT.signOut}
+          <button
+            type="button"
+            className="btn ghost sm"
+            disabled={leaving}
+            onClick={() => {
+              setLeaving(true);
+              void signOut().finally(() => setLeaving(false));
+            }}
+          >
+            {leaving ? AT.signingOut : AT.signOut}
           </button>
-          <button type="button" className="btn ghost sm ac-danger" onClick={() => setMode('delete')}>
+          <button type="button" className="btn ghost sm ac-danger" onClick={() => open('delete')}>
             {T.remove}
           </button>
         </div>
@@ -94,7 +112,9 @@ export function AccountCard({ onToast }: { onToast: (m: string) => void }) {
               return;
             }
             setBusy(true);
+            const mine = job.current;
             void changePassword(memo.email, current, next).then((r) => {
+              if (mine !== job.current) return;
               setBusy(false);
               if (r === 'ok') {
                 close();
@@ -143,9 +163,13 @@ export function AccountCard({ onToast }: { onToast: (m: string) => void }) {
               disabled={busy}
               onClick={() => {
                 setBusy(true);
+                const mine = job.current;
                 void deleteAccount().then((r) => {
+                  if (mine !== job.current) return;
                   setBusy(false);
                   if (r === 'coach_account') setError(T.coach);
+                  else if (r === 'admin_account') setError(T.admin);
+                  else if (r === 'mfa_required') setError(T.mfa);
                   else if (r !== 'ok') setError(T.failed);
                   // „ok”: pamięć konta wyczyszczona — bramka sama pokaże ekran logowania.
                 });

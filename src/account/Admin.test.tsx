@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AccountCard } from './AccountCard';
@@ -20,8 +20,16 @@ const fake = vi.hoisted(() => {
     signOut: vi.fn(async () => ({ error: null })),
     stopAutoRefresh: vi.fn(async () => {}),
     mfa: {
-      listFactors: vi.fn(async () => ({ data: { totp: [{ id: 'factor-1' }] }, error: null })),
+      listFactors: vi.fn(async () => ({
+        data: { all: [] as { id: string; status: string }[], totp: [{ id: 'factor-1' }] as { id: string }[] },
+        error: null,
+      })),
       challengeAndVerify: vi.fn(async () => ({ data: {}, error: null as unknown })),
+      unenroll: vi.fn(async () => ({ data: {}, error: null })),
+      enroll: vi.fn(async () => ({
+        data: { id: 'factor-new', type: 'totp', totp: { qr_code: 'data:image/svg+xml;utf-8,<svg/>', secret: 'JBSWY3DPEHPK3PXP', uri: 'otpauth://x' } },
+        error: null,
+      })),
     },
   };
   return f;
@@ -153,10 +161,46 @@ describe('karta „Konto”', () => {
     await user.click(screen.getByRole('button', { name: 'Tak, usuń konto' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('usuń je w Sztabie');
 
+    reply.app_delete_account = () => json({ code: 'P0001', message: 'admin_account' }, 400);
+    await user.click(screen.getByRole('button', { name: 'Tak, usuń konto' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('najpierw trzeba odebrać mu tę rolę');
+
     reply.app_delete_account = () => json(null);
     await user.click(screen.getByRole('button', { name: 'Tak, usuń konto' }));
     await waitFor(() => expect(localStorage.getItem(ACCOUNT_KEY)).toBeNull());
-    expect(sent.filter((s) => s.name === 'app_delete_account')).toHaveLength(2);
+    expect(sent.filter((s) => s.name === 'app_delete_account')).toHaveLength(3);
+  });
+
+  test('błąd zmiany hasła nie przechodzi do potwierdzenia usunięcia; wynik po „Anuluj” nic nie zmienia', async () => {
+    const toast = vi.fn();
+    let finish!: () => void;
+    fake.signInWithPassword.mockImplementationOnce(async () => ({ data: {}, error: { name: 'AuthApiError', code: 'invalid_credentials', status: 400 } }));
+    const user = userEvent.setup();
+    render(<AccountCard onToast={toast} />);
+    await user.click(screen.getByRole('button', { name: 'Zmień hasło' }));
+    await user.type(screen.getByLabelText('Obecne hasło'), 'złe hasło 1234');
+    await user.type(screen.getByLabelText('Nowe hasło'), 'nowe hasło 1234');
+    await user.click(screen.getByRole('button', { name: 'Zapisz hasło' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Anuluj' }));
+    await user.click(screen.getByRole('button', { name: 'Usuń konto' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Anuluj' }));
+
+    fake.signInWithPassword.mockImplementationOnce(
+      () => new Promise((r) => (finish = () => r({ data: {}, error: null }))) as never,
+    );
+    await user.click(screen.getByRole('button', { name: 'Zmień hasło' }));
+    await user.type(screen.getByLabelText('Obecne hasło'), 'dobre hasło 1234');
+    await user.type(screen.getByLabelText('Nowe hasło'), 'nowe hasło 1234');
+    await user.click(screen.getByRole('button', { name: 'Zapisz hasło' }));
+    await user.click(screen.getByRole('button', { name: 'Anuluj' }));
+    await act(async () => {
+      finish();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(toast).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Zmień hasło' })).toBeInTheDocument();
   });
 });
 
@@ -164,7 +208,9 @@ describe('Użytkownicy i dostęp', () => {
   test('lista z liczbami i etykietami; blokada z notatką; przywrócenie; siebie nie zablokujesz', async () => {
     const user = userEvent.setup();
     render(<UsersPage />);
-    const filters = await screen.findByRole('group', { name: 'Pokaż' });
+    // Filtry są już w stanie „wczytuję” (bez liczb) — czekamy na odpowiedź.
+    await screen.findByRole('button', { name: 'Wszyscy (3)' });
+    const filters = screen.getByRole('group', { name: 'Pokaż' });
     expect(within(filters).getAllByRole('button').map((b) => b.textContent)).toEqual([
       'Wszyscy (3)',
       'Z dostępem (2)',
@@ -224,6 +270,28 @@ describe('Użytkownicy i dostęp', () => {
     await user.type(await screen.findByLabelText('Kod (6 cyfr)'), '123 456');
     await user.click(screen.getByRole('button', { name: 'Potwierdź' }));
     expect(fake.mfa.challengeAndVerify).toHaveBeenCalledWith({ factorId: 'factor-1', code: '123456' });
+    expect(await screen.findByRole('button', { name: 'Wszyscy (3)' })).toBeInTheDocument();
+  });
+
+  test('administrator bez aplikacji uwierzytelniającej: włącza ją w panelu (QR i klucz), potem lista', async () => {
+    let enrolled = false;
+    reply.admin_users = () => (enrolled ? overview() : json({ code: 'P0001', message: 'mfa_enroll' }, 400));
+    fake.mfa.listFactors.mockResolvedValueOnce({ data: { all: [{ id: 'old', status: 'unverified' }], totp: [] }, error: null });
+    fake.mfa.challengeAndVerify.mockImplementation(async () => {
+      enrolled = true;
+      return { data: {}, error: null };
+    });
+    const user = userEvent.setup();
+    render(<UsersPage />);
+    expect(await screen.findByRole('heading', { name: 'Włącz logowanie dwuetapowe' })).toBeInTheDocument();
+    expect(fake.mfa.enroll).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Pokaż kod QR' }));
+    expect(await screen.findByRole('img', { name: 'Kod QR do aplikacji uwierzytelniającej' })).toHaveAttribute('src', 'data:image/svg+xml;utf-8,<svg/>');
+    expect(screen.getByText('JBSWY3DPEHPK3PXP')).toBeInTheDocument();
+    expect(fake.mfa.unenroll).toHaveBeenCalledWith({ factorId: 'old' });
+    await user.type(screen.getByLabelText('Kod z aplikacji (6 cyfr)'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Potwierdź' }));
+    expect(fake.mfa.challengeAndVerify).toHaveBeenCalledWith({ factorId: 'factor-new', code: '123456' });
     expect(await screen.findByRole('button', { name: 'Wszyscy (3)' })).toBeInTheDocument();
   });
 });

@@ -40,6 +40,11 @@ vi.mock('./client', async (importOriginal) => ({
   resetAuthClient: () => {},
 }));
 
+// Ekran blokady pobiera kopię danych — bez prawdziwej bazy urządzenia i bez pobierania pliku.
+const backup = vi.hoisted(() => ({ dietLost: false }));
+vi.mock('../storage/storage', () => ({ store: { get: async () => ({ sessions: [] }) } }));
+vi.mock('../backup', () => ({ downloadBackup: async () => ({ dietLost: backup.dietLost }) }));
+
 const ME = { id: '11111111-1111-4111-8111-111111111111', email: 'ola@example.com' };
 const signedIn = () => {
   fake.session = { access_token: 'token-1', user: ME };
@@ -73,8 +78,12 @@ const app = () => (
   </AccountGate>
 );
 
-beforeEach(() => {
+beforeEach(async () => {
+  // Nowe pokolenie sesji: sprawdzenie, które zostało w locie z poprzedniego testu, niczego tu nie zapisze.
+  await (await import('./session')).signOut();
   localStorage.clear();
+  sessionStorage.clear();
+  backup.dietLost = false;
   window.history.replaceState(null, '', '/#/sesja');
   vi.stubEnv('VITE_ACCOUNTS', 'on');
   vi.stubEnv('VITE_SZTAB_URL', 'https://sb.example');
@@ -259,6 +268,125 @@ describe('bramka', () => {
     expect(window.location.search).toBe('');
     expect(window.location.hash).toBe('#/sesja');
     expect(fake.exchangeCodeForSession).toHaveBeenCalledWith('abc');
+  });
+
+  test('wylogowanie w trakcie sprawdzenia — spóźniona odpowiedź serwera nie przywraca konta', async () => {
+    remember({});
+    signedIn();
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        await held;
+        return new Response(JSON.stringify({ access: 'blocked', admin: false, since: '2026-12-01T10:00:00Z' }), {
+          headers: { 'content-type': 'application/json' },
+        });
+      }),
+    );
+    render(app());
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    const { signOut } = await import('./session');
+    await act(() => signOut());
+    expect(await screen.findByRole('heading', { name: 'Załóż konto' })).toBeInTheDocument();
+    // Każdy zapis konta po wylogowaniu — bez strażnika spóźniona odpowiedź na chwilę przywraca
+    // konto (mignięcie ekranu blokady), zanim następne sprawdzenie znów je usunie.
+    const writes: (string | null)[] = [];
+    const seen = () => writes.push(localStorage.getItem(ACCOUNT_KEY));
+    window.addEventListener('gt-account', seen);
+    try {
+      await act(async () => {
+        release();
+        // Odpowiedź dochodzi i jest czytana (`json()`) — kilka taktów.
+        await (vi.mocked(fetch).mock.results[0]!.value as Promise<Response>);
+        await new Promise((r) => setTimeout(r, 50));
+      });
+    } finally {
+      window.removeEventListener('gt-account', seen);
+    }
+    expect(writes.filter((w) => w !== null)).toEqual([]);
+    expect(localStorage.getItem(ACCOUNT_KEY)).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Dostęp wstrzymany' })).toBeNull();
+  });
+
+  test('pełna pamięć urządzenia — po zalogowaniu i tak aplikacja (do zamknięcia karty)', async () => {
+    const original = Storage.prototype.setItem;
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+      if (k === ACCOUNT_KEY) throw new DOMException('full', 'QuotaExceededError');
+      original.call(this, k, v);
+    });
+    fake.signInWithPassword.mockImplementation(async () => {
+      signedIn();
+      return { data: {}, error: null };
+    });
+    try {
+      const user = userEvent.setup();
+      render(app());
+      await user.click(await screen.findByRole('button', { name: 'Zaloguj się', pressed: false }));
+      await user.type(screen.getByLabelText('E-mail'), 'ola@example.com');
+      await user.type(screen.getByLabelText('Hasło'), 'dobre hasło 123');
+      await user.click(screen.getAllByRole('button', { name: 'Zaloguj się' }).at(-1)!);
+      expect(await screen.findByText('aplikacja')).toBeInTheDocument();
+      expect(localStorage.getItem(ACCOUNT_KEY)).toBeNull();
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  test('serwer odrzuca świeżą sesję zaraz po logowaniu — komunikat, nie cichy powrót do formularza', async () => {
+    fake.signInWithPassword.mockImplementation(async () => {
+      signedIn();
+      return { data: {}, error: null };
+    });
+    access = 401;
+    const user = userEvent.setup();
+    render(app());
+    await user.click(await screen.findByRole('button', { name: 'Zaloguj się', pressed: false }));
+    await user.type(screen.getByLabelText('E-mail'), 'ola@example.com');
+    await user.type(screen.getByLabelText('Hasło'), 'dobre hasło 123');
+    await user.click(screen.getAllByRole('button', { name: 'Zaloguj się' }).at(-1)!);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Coś poszło nie tak.');
+  });
+
+  test('zmiana hasła przerwana przeładowaniem — znów „nowe hasło”, nie aplikacja; można z niej wyjść', async () => {
+    fake.verifyOtp.mockImplementation(async () => {
+      signedIn();
+      localStorage.setItem(AUTH_STORAGE_KEY, '{}');
+      return { data: { session: fake.session }, error: null };
+    });
+    fake.updateUser.mockResolvedValueOnce({ data: {}, error: { name: 'AuthApiError', code: 'weak_password', status: 422 } } as never);
+    const user = userEvent.setup();
+    const first = render(app());
+    await user.click(await screen.findByRole('button', { name: 'Zaloguj się', pressed: false }));
+    await user.click(screen.getByRole('button', { name: 'Nie pamiętasz hasła?' }));
+    await user.type(screen.getByLabelText('E-mail'), 'ola@example.com');
+    await user.click(screen.getByRole('button', { name: 'Wyślij kod' }));
+    await user.type(await screen.findByLabelText('Kod z maila'), '654321');
+    await user.type(screen.getByLabelText('Nowe hasło'), 'hasło hasło hasło');
+    await user.click(screen.getByRole('button', { name: 'Ustaw hasło' }));
+    expect(await screen.findByRole('heading', { name: 'Ustaw nowe hasło' })).toBeInTheDocument();
+    first.unmount();
+
+    // „Przeładowanie”: sesja jest, sprawdzenie w tle zapisuje konto — a ekran dalej czeka na hasło.
+    render(app());
+    expect(await screen.findByRole('heading', { name: 'Ustaw nowe hasło' })).toBeInTheDocument();
+    await waitFor(() => expect(localStorage.getItem(ACCOUNT_KEY)).not.toBeNull());
+    expect(screen.queryByText('aplikacja')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Anuluj zmianę hasła' }));
+    expect(await screen.findByRole('heading', { name: 'Załóż konto' })).toBeInTheDocument();
+    expect(localStorage.getItem(ACCOUNT_KEY)).toBeNull();
+  });
+
+  test('ekran blokady: kopia danych bez dziennika jedzenia — powiedziane wprost', async () => {
+    remember({ access: 'blocked' });
+    signedIn();
+    access = 'blocked';
+    backup.dietLost = true;
+    const user = userEvent.setup();
+    render(app());
+    await user.click(await screen.findByRole('button', { name: 'Pobierz kopię danych' }));
+    expect(await screen.findByText('Kopia zapisana, ale bez dziennika jedzenia — nie udało się go odczytać.')).toBeInTheDocument();
   });
 
   test('powrót z linku zmiany hasła w tej samej przeglądarce — ustaw nowe hasło', async () => {

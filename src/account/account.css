@@ -53,5 +53,9 @@
 .ac-user-edit{display:grid;gap:8px;margin-top:8px}
 .ac-user-edit input{width:100%;padding:10px;font:inherit;font-size:16px;border:1px solid var(--edge);border-radius:var(--r);
   background:var(--field);color:var(--ink);box-sizing:border-box}
+/* Włączanie MFA: kod QR na białym tle w obu wyglądach — czytnik w telefonie potrzebuje kontrastu. */
+.ac-mfa-setup{display:grid;gap:6px;justify-items:start}
+.ac-qr{background:#fff;padding:8px;border:1px solid var(--line);border-radius:var(--r)}
+.ac-secret{font-size:15px;word-break:break-all;user-select:all;background:var(--surface-2);padding:6px 8px;border-radius:var(--r)}
 .ac-toggle{display:flex;align-items:flex-start;gap:10px;min-height:44px;font-size:14px}
 .ac-toggle input{width:22px;height:22px;margin:2px 0 0;flex:none}

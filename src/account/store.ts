@@ -38,8 +38,15 @@ function clean(v: unknown): AccountMemo | null {
 }
 
 let cache: { raw: string | null; memo: AccountMemo | null } = { raw: null, memo: null };
+/**
+ * Ostatni zapis, który nie trafił do pamięci urządzenia (pełna, tryb prywatny): obowiązuje do
+ * zamknięcia karty, inaczej udane logowanie zostawiłoby kogoś na ekranie logowania.
+ * `undefined` — brak takiego zapisu, liczy się `localStorage`.
+ */
+let unsaved: AccountMemo | null | undefined;
 
 export function readAccount(): AccountMemo | null {
+  if (unsaved !== undefined) return unsaved;
   let raw: string | null = null;
   try {
     raw = localStorage.getItem(ACCOUNT_KEY);
@@ -62,10 +69,35 @@ export function writeAccount(memo: AccountMemo | null): void {
   try {
     if (memo) localStorage.setItem(ACCOUNT_KEY, JSON.stringify(memo));
     else localStorage.removeItem(ACCOUNT_KEY);
+    unsaved = undefined;
   } catch {
     // Pełna pamięć albo tryb prywatny: konto działa do zamknięcia karty.
+    unsaved = memo;
   }
   window.dispatchEvent(new Event(EVENT));
+}
+
+/**
+ * Zmiana hasła w toku: kod z maila (albo link) dał sesję, ale nowego hasła jeszcze nie ma.
+ * W `sessionStorage`, żeby przeładowanie karty nie wpuściło do aplikacji bez ustawienia hasła.
+ */
+const RECOVERY_KEY = 'gt-recovery';
+
+export function recoveryPending(): boolean {
+  try {
+    return sessionStorage.getItem(RECOVERY_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setRecoveryPending(on: boolean): void {
+  try {
+    if (on) sessionStorage.setItem(RECOVERY_KEY, '1');
+    else sessionStorage.removeItem(RECOVERY_KEY);
+  } catch {
+    // Bez pamięci karty: krok „nowe hasło” trwa do przeładowania, jak wcześniej.
+  }
 }
 
 /** Zmiana konta — w tej karcie (zdarzenie) i w innych (zdarzenie `storage`). */
