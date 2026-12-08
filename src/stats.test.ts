@@ -105,6 +105,8 @@ describe('ekrany', () => {
   it('rodzaj ekranu bez identyfikatorów', () => {
     expect(statsScreen({ kind: 'exercise', id: 'kat-0025' })).toBe('exercise-catalog');
     expect(statsScreen({ kind: 'exercise', id: 'swing2' })).toBe('exercise-library');
+    // Panel kont liczy się jak ustawienia: zamknięta lista ekranów bez nowej pozycji.
+    expect(statsScreen({ kind: 'users' })).toBe('tab-set');
     expect(statsScreen({ kind: 'food', section: 'nearby' })).toBe('food-nearby');
     expect(statsScreen({ kind: 'restaurants', chain: 'kfc' })).toBe('restaurants');
     expect(statsScreen({ kind: 'linkConnection', id: 'abc' })).toBe('linkConnection');

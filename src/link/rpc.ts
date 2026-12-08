@@ -24,13 +24,17 @@ export class RpcError extends Error {
 export const isRpcError = (e: unknown, code?: string): e is RpcError =>
   e instanceof RpcError && (code === undefined || e.code === code);
 
-export async function rpc(name: string, args: Record<string, unknown>): Promise<unknown> {
+/**
+ * `bearer` — token zalogowanego użytkownika (konta aplikacji, `src/account`); bez niego funkcja
+ * idzie z kluczem anon, jak wszystkie funkcje współpracy.
+ */
+export async function rpc(name: string, args: Record<string, unknown>, bearer?: string): Promise<unknown> {
   const key = sztabAnonKey();
   let res: Response;
   try {
     res = await fetch(`${sztabUrl()}/rest/v1/rpc/${name}`, {
       method: 'POST',
-      headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      headers: { apikey: key, Authorization: `Bearer ${bearer ?? key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(args),
       cache: 'no-store',
     });

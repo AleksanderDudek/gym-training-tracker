@@ -29,9 +29,9 @@ const T = text({
     promoExtras: 'Plany, przerwy z odliczaniem, odznaki i goryle. W telefonie, bez instalacji.',
     pitch: 'Wpisujesz serie, a aplikacja sama decyduje, kiedy dołożyć powtórzenie albo ciężar.',
     promoTexts: [
-      'Polecam GYM TRACKER: wpisujesz serie, a aplikacja sama decyduje, kiedy dołożyć powtórzenie albo ciężar. Do tego plany, przerwy z odliczaniem i odznaki. Na razie za darmo, bez konta:',
+      'Polecam GYM TRACKER: wpisujesz serie, a aplikacja sama decyduje, kiedy dołożyć powtórzenie albo ciężar. Do tego plany, przerwy z odliczaniem i odznaki. Na razie za darmo, bez reklam:',
       'Trener Siwy szuka podopiecznych. GYM TRACKER prowadzi trening siłowy: pilnuje serii, przerw i postępów. Na razie za darmo:',
-      'Ćwiczę z aplikacją, która sama wie, kiedy dołożyć ciężar. Goryle w zestawie. Na razie za darmo, bez reklam i bez konta:',
+      'Ćwiczę z aplikacją, która sama wie, kiedy dołożyć ciężar. Goryle w zestawie. Na razie za darmo i bez reklam:',
       'Jak ktoś szuka trenera, który nie bierze pieniędzy: GYM TRACKER prowadzi trening, liczy serie i pilnuje postępów. Na razie za darmo:',
     ],
     workoutsReps: (workouts: number, w: string, reps: string) =>
@@ -48,7 +48,7 @@ const T = text({
     promoKind: 'OGŁOSZENIE · NABÓR OTWARTY',
     promoTitle: ['Trener Siwy', 'szuka podopiecznych'] as readonly [string, string],
     promoStamp: ['ZA DARMO', 'na razie'] as readonly [string, string],
-    promoSmallPrint: 'Opłata wpisowa: 0 zł · bez konta i bez reklam · zakwasy wliczone',
+    promoSmallPrint: 'Opłata wpisowa: 0 zł · bez reklam · zakwasy wliczone',
   },
   en: {
     tagline: 'Your training knows when to add more.',
@@ -56,9 +56,9 @@ const T = text({
     promoExtras: 'Plans, rest timers, badges and gorillas. On your phone, nothing to install.',
     pitch: 'You log your sets, and the app decides when to add a rep or more weight.',
     promoTexts: [
-      'I recommend GYM TRACKER: you log your sets and the app decides when to add a rep or more weight. Plus plans, rest timers and badges. Free for now, no account needed:',
+      'I recommend GYM TRACKER: you log your sets and the app decides when to add a rep or more weight. Plus plans, rest timers and badges. Free for now, no ads:',
       'The gorilla coach is taking on trainees. GYM TRACKER runs your strength training: it keeps track of sets, rests and progress. Free for now:',
-      'I train with an app that knows when to add weight. Gorillas included. Free for now, no ads, no account:',
+      'I train with an app that knows when to add weight. Gorillas included. Free for now, no ads:',
       'If anyone’s after a coach who doesn’t charge: GYM TRACKER runs your workouts, counts your sets and tracks your progress. Free for now:',
     ],
     workoutsReps: (workouts: number, w: string, reps: string) =>
@@ -75,7 +75,7 @@ const T = text({
     promoKind: 'NOTICE · NOW RECRUITING',
     promoTitle: ['The coach', 'needs you'],
     promoStamp: ['FREE', 'for now'],
-    promoSmallPrint: 'Joining fee: nothing · no account, no ads · sore muscles included',
+    promoSmallPrint: 'Joining fee: nothing · no ads · sore muscles included',
   },
 });
 

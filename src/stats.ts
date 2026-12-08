@@ -117,6 +117,9 @@ export function statsScreen(route: Route): StatsValue<'screen'> {
     case 'linkChat':
     case 'linkVisits':
       return 'linkConnection';
+    // Panel kont liczy się jak ustawienia — lista ekranów bez nowej pozycji.
+    case 'users':
+      return 'tab-set';
     default:
       return route.kind;
   }

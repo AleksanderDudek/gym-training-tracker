@@ -13,7 +13,7 @@ import { W } from './Link.words';
 const T = text({
   pl: {
     title: 'Współpraca z prowadzącym',
-    none: 'Trener, dietetyk, fizjoterapeuta albo lekarz może prowadzić cię w GYM TRACKER Sztab. Przysyła link zaproszenia, a ty decydujesz, co widzi — bez konta, bez maila i bez nazwiska.',
+    none: 'Trener, dietetyk, fizjoterapeuta albo lekarz może prowadzić cię w GYM TRACKER Sztab. Przysyła link zaproszenia, a ty decydujesz, co widzi. Nie dostaje twojego maila ani nazwiska.',
     some: (n: number) => (n === 1 ? 'Prowadzi cię jedna osoba.' : `Prowadzą cię ${n} osoby.`),
     who: (name: string, prof: string, areas: string) => `${name} (${prof}) — ${areas}`,
     unread: (n: number) => (n === 1 ? '1 nowe zalecenie.' : `Nowe zalecenia: ${n}.`),
@@ -21,7 +21,7 @@ const T = text({
   },
   en: {
     title: 'Working with a coach',
-    none: 'A trainer, dietitian, physio or doctor can coach you in GYM TRACKER Sztab. They send an invitation link, and you decide what they see — no account, no email, no name.',
+    none: 'A trainer, dietitian, physio or doctor can coach you in GYM TRACKER Sztab. They send an invitation link, and you decide what they see. They don’t get your email or your name.',
     some: (n: number) => (n === 1 ? 'One person is coaching you.' : `${n} people are coaching you.`),
     who: (name: string, prof: string, areas: string) => `${name} (${prof}) — ${areas}`,
     unread: (n: number) => (n === 1 ? '1 new item from your coach.' : `${n} new items from your coaches.`),

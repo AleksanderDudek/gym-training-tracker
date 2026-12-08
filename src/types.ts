@@ -745,6 +745,8 @@ export type Route =
   /** Plakat polecający aplikację. */
   | { kind: 'promo' }
   | { kind: 'health' }
+  /** Panel administratora kont: użytkownicy i ich dostęp (`src/account/UsersPage.tsx`). */
+  | { kind: 'users' }
   /** Kalendarz: treningi, zakupy i badania na miesiąc, z eksportem do Kalendarza Google i pliku .ics. */
   | { kind: 'calendar' }
   /** Sekcja zakładki Jedzenie. Stan strony (filtry, otwarty produkt) siedzi w zapytaniu hasha, poza trasą. */

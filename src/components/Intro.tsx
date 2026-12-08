@@ -42,7 +42,7 @@ const T = text({
       {
         icon: 'awards',
         title: 'Bezpłatna i zostaje bezpłatna',
-        body: 'Bez kont, bez reklam, bez śledzenia. Dane leżą w twojej przeglądarce. Jeśli aplikacja ci się przyda, możesz postawić kawę — w dowolnej kwocie i tylko wtedy, gdy masz ochotę. Autor pije ją i tak, ale wolałby, żeby ktoś zauważył.',
+        body: 'Bez reklam, bez śledzenia. Twoje treningi i posiłki leżą w tej przeglądarce, nie na serwerze. Jeśli aplikacja ci się przyda, możesz postawić kawę — w dowolnej kwocie i tylko wtedy, gdy masz ochotę. Autor pije ją i tak, ale wolałby, żeby ktoś zauważył.',
       },
     ] as Step[],
     label: 'Wprowadzenie',
@@ -73,7 +73,7 @@ const T = text({
       {
         icon: 'awards',
         title: 'Free, and staying free',
-        body: 'No accounts, no ads, no tracking. Your data stays in your browser. If the app is useful to you, you can buy a coffee — any amount, and only if you feel like it. The author drinks it anyway, but would rather someone noticed.',
+        body: 'No ads, no tracking. Your workouts and meals live in this browser, not on a server. If the app is useful to you, you can buy a coffee — any amount, and only if you feel like it. The author drinks it anyway, but would rather someone noticed.',
       },
     ],
     label: 'Introduction',

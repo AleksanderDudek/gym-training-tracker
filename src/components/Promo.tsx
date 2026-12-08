@@ -24,7 +24,7 @@ const T = text({
     lead: (
       <>
         Plakat od Trenera Siwego dla znajomych — do wiadomości, relacji albo na grupę z siłowni.
-        Aplikacja jest na razie za darmo, bez konta i bez reklam, a im więcej osób trenuje, tym
+        Aplikacja jest na razie za darmo i bez reklam, a im więcej osób trenuje, tym
         więcej Siwy ma do roboty.
       </>
     ) as ReactNode,
@@ -50,7 +50,7 @@ const T = text({
     lead: (
       <>
         A poster from Coach Siwy for your friends — for a message, a story or your gym group. The app is free for
-        now, with no account and no ads, and the more people train, the more work Siwy has.
+        now, with no ads, and the more people train, the more work Siwy has.
       </>
     ),
     alt: (tagline: string, free: string) =>

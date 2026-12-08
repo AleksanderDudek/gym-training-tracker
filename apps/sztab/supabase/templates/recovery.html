@@ -1,0 +1,11 @@
+<!-- Zmiana hasła: kod dla aplikacji GYM TRACKER, link dla GYM TRACKER Sztab. Ten sam szablon
+     wkleja się w panelu Supabase (Authentication → Emails → Reset password). -->
+<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1d2320;max-width:520px">
+  <h2 style="margin:0 0 12px">Zmiana hasła — GYM TRACKER</h2>
+  <p style="margin:0 0 8px">Wpisz ten kod w aplikacji, a potem nowe hasło:</p>
+  <p style="margin:0 0 16px;font-size:32px;font-weight:700;letter-spacing:6px;font-family:'Courier New',monospace">{{ .Token }}</p>
+  <p style="margin:0 0 16px">Albo kliknij: <a href="{{ .ConfirmationURL }}">ustaw nowe hasło</a>.</p>
+  <p style="margin:0 0 16px;color:#5d6762;font-size:14px">Kod działa przez godzinę. Jeśli to nie ty prosisz o zmianę, zignoruj tę wiadomość — hasło zostaje bez zmian.</p>
+  <hr style="border:0;border-top:1px solid #dde2de;margin:16px 0">
+  <p style="margin:0;color:#5d6762;font-size:14px">Reset your password: enter the code above in the app, then a new password — or <a href="{{ .ConfirmationURL }}">click here</a>. The code works for an hour. If you didn’t ask for this, ignore this email.</p>
+</div>

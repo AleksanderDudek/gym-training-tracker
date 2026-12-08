@@ -50,6 +50,7 @@ const T = text({
     snack: 'Przekąska',
     cardio: 'Kroki i cardio',
     promo: 'Poleć znajomym',
+    users: 'Użytkownicy i dostęp',
     health: 'Zdrowie i bezpieczeństwo',
     calendar: 'Kalendarz',
     menu: 'Menu',
@@ -98,6 +99,7 @@ const T = text({
     snack: 'Snack',
     cardio: 'Steps & cardio',
     promo: 'Recommend to friends',
+    users: 'Users and access',
     health: 'Health and safety',
     calendar: 'Calendar',
     menu: 'Menu',
@@ -136,6 +138,8 @@ export const TABS: { key: TabKey; label: string; path: string; icon: IconName }[
 
 /** Ustawienia mają własny przycisk w pasku aplikacji — poza dolnym paskiem, ale wciąż jeden klik. */
 export const SETTINGS_PATH = '#/ustawienia';
+/** Użytkownicy i dostęp — panel administratora kont (karta „Konto” w ustawieniach). */
+export const USERS_PATH = '#/uzytkownicy';
 
 /** Plakat polecający aplikację — z ustawień i z profilu. */
 export const PROMO_PATH = '#/polec';
@@ -413,6 +417,8 @@ export function screenOf(route: Route): Screen {
       return { title: SPORT_TITLE[route.sport ?? 'steps'], parent: '#/sesja' };
     case 'promo':
       return { title: T.promo, parent: SETTINGS_PATH };
+    case 'users':
+      return { title: T.users, parent: SETTINGS_PATH };
     case 'health':
       return { title: T.health, parent: SETTINGS_PATH };
     case 'calendar':
@@ -619,6 +625,7 @@ export function parseHash(hash: string): Route {
     return { kind: 'linkConnection', id: second };
   }
   if (head === 'polec') return { kind: 'promo' };
+  if (head === 'uzytkownicy') return { kind: 'users' };
   if (head === 'zdrowie') return { kind: 'health' };
   if (head === 'kalendarz') return { kind: 'calendar' };
   if (head === 'cardio') {
@@ -707,6 +714,7 @@ export function activeTab(route: Route): TabKey {
       return route.tab === 'atlas' || route.tab === 'plan' ? 'work' : route.tab;
     case 'exstats':
     case 'promo':
+    case 'users':
     case 'health':
     case 'link':
     case 'linkInvite':

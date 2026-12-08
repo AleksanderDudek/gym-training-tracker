@@ -9,7 +9,7 @@ const T = text({
   pl: {
     title: 'Anonimowe statystyki',
     askTitle: 'Pomożesz ulepszać aplikację?',
-    ask: 'Mogę liczyć, których ekranów i funkcji używasz — bez twoich danych, bez konta i bez identyfikatora. Wpisane wagi, posiłki, badania i notatki nigdy nie wychodzą z telefonu.',
+    ask: 'Mogę liczyć, których ekranów i funkcji używasz — bez twoich danych i bez identyfikatora. Wpisane wagi, posiłki, badania i notatki nigdy nie wychodzą z telefonu.',
     yes: 'Tak, włącz',
     no: 'Nie, dziękuję',
     details: 'Co dokładnie wysyłam',
@@ -39,7 +39,7 @@ const T = text({
   en: {
     title: 'Anonymous statistics',
     askTitle: 'Will you help improve the app?',
-    ask: 'I can count which screens and features you use — without your data, without an account and without an identifier. The weights, meals, lab results and notes you enter never leave your phone.',
+    ask: 'I can count which screens and features you use — without your data and without an identifier. The weights, meals, lab results and notes you enter never leave your phone.',
     yes: 'Yes, turn it on',
     no: 'No, thanks',
     details: 'What exactly is sent',

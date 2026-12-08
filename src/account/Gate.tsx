@@ -1,0 +1,98 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { accountsOn, CHECK_EVERY_MS, RECHECK_AFTER_MS } from './config';
+import type { EmailReturn } from './session';
+import { AUTH_STORAGE_KEY, readAccount, recoveryPending, useAccount } from './store';
+
+/**
+ * Bramka kont: aplikacja tylko dla zalogowanych z dostępem — gdy build ma konta włączone
+ * (`accountsOn()`); bez tego przepuszcza wszystko, jak dotąd.
+ *
+ * Decyzja zapada z pamięci urządzenia, od razu i bez sieci: kto ostatnio miał dostęp, wchodzi,
+ * a serwer jest pytany w tle (start, powrót do aplikacji po 10 min, co 6 h, odzyskana sieć).
+ * Odebrany dostęp działa przy najbliższym takim sprawdzeniu. Ekrany logowania i sesja
+ * (`@supabase/auth-js`) ładują się dopiero, gdy są potrzebne.
+ */
+
+const AuthScreens = lazy(() => import('./AuthScreens').then((m) => ({ default: m.AuthScreens })));
+const NoAccess = lazy(() => import('./AuthScreens').then((m) => ({ default: m.NoAccess })));
+const session = () => import('./session');
+
+const hasStoredSession = (): boolean => {
+  try {
+    return localStorage.getItem(AUTH_STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
+};
+
+/** Sprawdzanie dostępu w tle, póki ktoś jest zalogowany. */
+function useAccessChecks(signedIn: boolean): void {
+  useEffect(() => {
+    // Sesja bez zapamiętanego konta (np. wyczyszczony wpis) — jedno sprawdzenie ją odtworzy.
+    if (!signedIn && !hasStoredSession()) return;
+    let stopped = false;
+    const check = () => {
+      if (stopped || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+      void session().then((s) => (stopped ? undefined : s.checkAccess()));
+    };
+    const stale = () => Date.now() - (readAccount()?.checkedAt ?? 0) > RECHECK_AFTER_MS;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && stale()) check();
+    };
+    const onOnline = () => {
+      if (stale()) check();
+    };
+    check();
+    const timer = window.setInterval(check, CHECK_EVERY_MS);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [signedIn]);
+}
+
+function Gate({ children }: { children: ReactNode }) {
+  const memo = useAccount();
+  const [notice, setNotice] = useState<EmailReturn>(null);
+  // Zmiana hasła przerwana przeładowaniem karty wraca do kroku „nowe hasło”, zamiast wpuścić do aplikacji.
+  const [recovering, setRecovering] = useState(recoveryPending);
+  useAccessChecks(memo !== null);
+
+  // Powrót z linku w mailu — tylko gdy adres go niesie (bez tego biblioteka się nie ładuje).
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has('konto')) return;
+    void session()
+      .then((s) => s.handleEmailReturn())
+      .then((r) => {
+        if (r === 'recovery') setRecovering(true);
+        setNotice(r);
+      });
+  }, []);
+
+  if (recovering || !memo) {
+    return (
+      <Suspense fallback={null}>
+        {/* Klucz z komunikatu: powrót z linku dochodzi po pierwszym renderze, a ekran czyta go przy starcie. */}
+        <AuthScreens key={recovering ? 'recovery' : `auth-${notice ?? ''}`} notice={notice} recovering={recovering} onRecovered={() => setRecovering(false)} />
+      </Suspense>
+    );
+  }
+  if (memo.access === 'blocked' || memo.access === 'pending') {
+    return (
+      <Suspense fallback={null}>
+        <NoAccess memo={memo} />
+      </Suspense>
+    );
+  }
+  return <>{children}</>;
+}
+
+export function AccountGate({ children }: { children: ReactNode }) {
+  if (!accountsOn()) return <>{children}</>;
+  return <Gate>{children}</Gate>;
+}
