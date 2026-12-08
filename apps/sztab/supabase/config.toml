@@ -245,6 +245,15 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
+# Potwierdzenie adresu i zmiana hasła: kod (aplikacja GYM TRACKER) i link (Sztab) w jednym mailu.
+[auth.email.template.confirmation]
+subject = "Potwierdź adres e-mail — GYM TRACKER"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Zmiana hasła — GYM TRACKER"
+content_path = "./supabase/templates/recovery.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"
