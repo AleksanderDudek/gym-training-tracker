@@ -5,7 +5,7 @@ import { OVERPASS_ENDPOINTS, OverpassUnavailable, buildQuery, fetchShops, parseS
 import { QUERY_MARGIN_M, queryCircle } from './query';
 import { DEFAULT_RADIUS, RADIUS_STEPS, radiusLabel, snapRadius } from './radius';
 import { placeShops, summarizeChains } from './summary';
-import { nearbyFromParams, nearbyToParams } from './url';
+import { EMPTY_FIND, findQuery, nearbyFromParams, nearbyToParams } from './url';
 
 const PKIN = { lat: 52.2318, lon: 21.006 }; // Pałac Kultury
 const OLD_TOWN = { lat: 52.2497, lon: 21.0122 };
@@ -389,7 +389,7 @@ describe('cache', () => {
 });
 
 describe('url', () => {
-  const base = { view: 'eat' as const, radius: DEFAULT_RADIUS, store: null, product: null, place: null, sort: 'best' as const, closed: false, unknown: false };
+  const base = { view: 'eat' as const, radius: DEFAULT_RADIUS, store: null, product: null, place: null, sort: 'best' as const, closed: false, unknown: false, find: EMPTY_FIND };
 
   test('view, radius, chain, product, place, sort and filters round-trip; the defaults write nothing', () => {
     const shops = { ...base, view: 'shops' as const, radius: 3000, store: 'lidl', product: '590' };
@@ -398,6 +398,47 @@ describe('url', () => {
     expect(nearbyFromParams(nearbyToParams(eat))).toEqual(eat);
     expect(nearbyToParams(eat).toString()).toBe('miejsce=node%2F42&sort=bialko&zamkniete=1&bez-danych=1');
     expect(nearbyToParams(base).toString()).toBe('');
+  });
+
+  test('„Znajdź produkt”: search, filters, picks and the map round-trip; the defaults write nothing', () => {
+    const find = {
+      ...base,
+      view: 'find' as const,
+      find: {
+        q: 'skyr',
+        type: 'en:skyrs',
+        scope: 'all' as const,
+        chains: ['lidl', 'biedronka'],
+        brand: 'piatnica',
+        traits: ['protein' as const, 'vegan' as const],
+        sort: 'density' as const,
+        picked: ['590', '591'],
+        map: true,
+      },
+    };
+    expect(nearbyFromParams(nearbyToParams(find))).toEqual(find);
+    expect(nearbyToParams(find).toString()).toBe(
+      'widok=szukaj&q=skyr&rodzaj=en%3Askyrs&zakres=wszystkie&sieci=lidl%2Cbiedronka&marka=piatnica&cechy=bialko%2Cweganskie' +
+        '&kolejnosc=bialko-kcal&wybrane=590%2C591&mapa=1',
+    );
+    expect(nearbyToParams({ ...base, view: 'find' }).toString()).toBe('widok=szukaj');
+    // Traits in the catalogue's order, unknown ones and repeated picks dropped, at most 10 picks.
+    const read = nearbyFromParams(new URLSearchParams(`widok=szukaj&cechy=weganskie,x,bialko&wybrane=1,1,${'2,'.repeat(3)}3,4,5,6,7,8,9,10,11`));
+    expect(read.find.traits).toEqual(['protein', 'vegan']);
+    expect(read.find.picked).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+  });
+
+  test('the search lives in the address of its own view only', () => {
+    const elsewhere = nearbyFromParams(new URLSearchParams('widok=sklepy&q=skyr&wybrane=1'));
+    expect(elsewhere.find).toEqual(EMPTY_FIND);
+    expect(nearbyToParams({ ...base, view: 'shops', find: { ...EMPTY_FIND, q: 'skyr' } }).toString()).toBe('widok=sklepy');
+  });
+
+  test('a product card links to its map in „Znajdź produkt”', () => {
+    expect(nearbyFromParams(new URLSearchParams(findQuery(['590'])))).toMatchObject({
+      view: 'find',
+      find: { picked: ['590'], map: true },
+    });
   });
 
   test('without `widok` the link opens the view used last here', () => {

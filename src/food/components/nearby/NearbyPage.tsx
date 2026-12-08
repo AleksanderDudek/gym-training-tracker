@@ -13,7 +13,7 @@ import { shopsOf } from '../../nearby/overpass';
 import { DEFAULT_RADIUS, radiusLabel } from '../../nearby/radius';
 import { placeShops, summarizeChains } from '../../nearby/summary';
 import type { LatLon, PlacedShop, Shop } from '../../nearby/types';
-import { nearbyFromParams, nearbyToParams, type NearbyState, type NearbyView } from '../../nearby/url';
+import { EMPTY_FIND, nearbyFromParams, nearbyToParams, type NearbyState, type NearbyView } from '../../nearby/url';
 import { RECIPES } from '../../recipes/catalog';
 import { chainsWithFood } from '../../recipes/chains';
 import { readyProducts } from '../../recipes/ready';
@@ -29,6 +29,7 @@ import { AroundStatus } from './AroundStatus';
 import { NT } from './nearbyText';
 import { OsmCredit } from './OsmCredit';
 import { EatNow } from './EatNow';
+import { FindView } from './FindProduct';
 import { RadiusSlider } from './RadiusSlider';
 import { StoreMap } from './StoreMap';
 import { COMMON } from '../common/text';
@@ -74,6 +75,7 @@ const T = text({
     views: 'Co w pobliżu',
     eat: 'Zjedz teraz',
     shops: 'Zakupy i przepisy',
+    find: 'Znajdź produkt',
   },
   en: {
     savedLocating: 'Showing the last saved place while I look for your current location…',
@@ -113,6 +115,7 @@ const T = text({
     views: 'What’s nearby',
     eat: 'Eat now',
     shops: 'Shopping & recipes',
+    find: 'Find a product',
   },
 });
 
@@ -122,7 +125,8 @@ const VIEW_KEY = 'produkty-pl:nearby-view';
 /** The view used last on this device: a link without `widok` opens it. New visitors start at „Zjedz teraz”. */
 function savedView(): NearbyView {
   try {
-    return window.localStorage.getItem(VIEW_KEY) === 'shops' ? 'shops' : 'eat';
+    const saved = window.localStorage.getItem(VIEW_KEY);
+    return saved === 'shops' || saved === 'find' ? saved : 'eat';
   } catch {
     return 'eat';
   }
@@ -190,9 +194,10 @@ function statusLine(geo: GeoState, shops: ShopsState, radius: number, knownCount
 }
 
 /**
- * W pobliżu: gdzie jesteś (lokalizacja przeglądarki, wpisany adres albo stuknięcie w mapę) i dwa
- * widoki z tego miejsca — „Zjedz teraz” (lokale i sklepy z tym, co pasuje do dzisiejszego celu)
- * i „Zakupy i przepisy” (sklepy spożywcze i przepisy, które zrobisz po wizycie w jednym z nich).
+ * W pobliżu: gdzie jesteś (lokalizacja przeglądarki, wpisany adres albo stuknięcie w mapę) i trzy
+ * widoki z tego miejsca — „Zjedz teraz” (lokale i sklepy z tym, co pasuje do dzisiejszego celu),
+ * „Zakupy i przepisy” (sklepy spożywcze i przepisy, które zrobisz po wizycie w jednym z nich)
+ * i „Znajdź produkt” (rodzaj produktu → galeria → wybrane → sklepy z nimi na mapie).
  * W adresie stoją widok, promień, sieć, otwarte miejsce albo produkt
  * (`#/w-poblizu?widok=sklepy&r=500&sklep=lidl&p=…`) — pozycji nie ma w nim celowo: wysłany link
  * powiedziałby odbiorcy, gdzie byłeś.
@@ -220,15 +225,16 @@ export default function NearbyPage() {
           options={[
             { key: 'eat', label: T.eat },
             { key: 'shops', label: T.shops },
+            { key: 'find', label: T.find },
           ]}
           value={state.view}
           onChange={(view) => {
             rememberView(view);
-            update({ view, place: null, product: null });
+            update({ view, place: null, product: null, find: EMPTY_FIND });
           }}
         />
       </div>
-      {state.view === 'eat' ? <EatNow {...place} /> : <ShopsView {...place} />}
+      {state.view === 'eat' ? <EatNow {...place} /> : state.view === 'shops' ? <ShopsView {...place} /> : <FindView {...place} />}
     </>
   );
 }

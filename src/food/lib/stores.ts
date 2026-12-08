@@ -45,6 +45,16 @@ const CHAINS: { key: string; label: string; pattern: RegExp }[] = [
  */
 export const CASH_AND_CARRY: ReadonlySet<string> = new Set(['selgros', 'makro']);
 
+/**
+ * Chains you walk into whose shops the nearby map knows: the named grocery chains above. Not Frisco
+ * (it only delivers), nor Rossmann and Hebe (drugstores — OpenStreetMap tags them `shop=chemist`,
+ * which the map of grocery shops does not ask for). A free-text store key outside this list (a
+ * "malina" typed by someone) can share its slug with an unrelated local shop, so it never counts.
+ */
+export const STREET_CHAINS: ReadonlySet<string> = new Set(
+  CHAINS.map((c) => c.key).filter((key) => !['frisco', 'rossmann', 'hebe'].includes(key)),
+);
+
 const MAX_STORE_CHARS = 60;
 
 export function storeKey(raw: string): Store | null {

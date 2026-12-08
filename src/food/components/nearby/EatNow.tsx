@@ -21,6 +21,7 @@ import { placesOf, type Place } from '../../nearby/places';
 import { radiusLabel } from '../../nearby/radius';
 import type { LatLon } from '../../nearby/types';
 import type { NearbyState } from '../../nearby/url';
+import type { Update } from '../../hooks/useUrlState';
 import { isOnlineShop } from '../../online/shops';
 import { brandIndex } from '../../restaurants/brands';
 import { UNPUBLISHED } from '../../restaurants/unpublished';
@@ -162,7 +163,8 @@ const SORTS: SortKey[] = ['best', 'protein', 'near', 'light'];
 
 interface Props {
   state: NearbyState;
-  update: (changes: Partial<NearbyState>, options?: { push?: boolean }) => void;
+  /** The page's `useUrlState` update: a patch, or a function of the current state (the find view's lists). */
+  update: Update<NearbyState>;
   closeEntry: (fallback: Partial<NearbyState>) => void;
   geo: GeoState;
   locate: () => void;

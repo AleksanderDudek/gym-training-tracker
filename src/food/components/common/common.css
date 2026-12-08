@@ -209,3 +209,6 @@ html:has(.fd-sheet[open]){overflow:hidden}
 .fd-cmp{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .fd-cmp .btn{gap:6px}
 .fd-cmp .btn[aria-pressed=true]{background:var(--surface-2)}
+
+/* „Gdzie kupię w pobliżu?” pod sklepami produktu. */
+.fd-detail-nearby{margin-top:8px;gap:6px}
