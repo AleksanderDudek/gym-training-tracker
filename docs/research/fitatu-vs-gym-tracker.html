@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fitatu vs GYM TRACKER</title>
+<style>
+:root {
+  --bg: #f6f7f5; --surface: #ffffff; --ink: #1d2320; --muted: #5d6762; --line: #dde2de;
+  --group: #eef1ee; --yes: #e5f4ea; --yes-ink: #1e6b3a; --part: #fdf3dc; --part-ink: #7a5600;
+  --no: #fbe7e5; --no-ink: #9a2b20; --fit: #e3eefc; --fit-ink: #1f4f8f; --gt: #ffeedd; --gt-ink: #8f4a10;
+  --even: #ecedef; --even-ink: #4a4f57; --accent: #3e5c76;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141816; --surface: #1c211f; --ink: #e6ebe8; --muted: #9aa5a0; --line: #2f3633;
+    --group: #232927; --yes: #183324; --yes-ink: #8fd9a8; --part: #33290f; --part-ink: #f0c868;
+    --no: #3a1c19; --no-ink: #f2a39a; --fit: #172a44; --fit-ink: #9cc2f5; --gt: #3a2512; --gt-ink: #f5b77d;
+    --even: #2a2d31; --even-ink: #c3c8cf; --accent: #9bb8d1; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141816; --surface: #1c211f; --ink: #e6ebe8; --muted: #9aa5a0; --line: #2f3633;
+  --group: #232927; --yes: #183324; --yes-ink: #8fd9a8; --part: #33290f; --part-ink: #f0c868;
+  --no: #3a1c19; --no-ink: #f2a39a; --fit: #172a44; --fit-ink: #9cc2f5; --gt: #3a2512; --gt-ink: #f5b77d;
+  --even: #2a2d31; --even-ink: #c3c8cf; --accent: #9bb8d1; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 1.6rem; margin: 0 0 4px; }
+.sub { color: var(--muted); margin: 0 0 16px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.bar button { font: inherit; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  padding: 6px 12px; border-radius: 999px; cursor: pointer; min-height: 36px; }
+.bar button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 0.9rem; margin: 0 0 12px; }
+.wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 760px; }
+thead th { position: sticky; top: 0; background: var(--surface); text-align: left; font-size: 0.85rem;
+  text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); padding: 10px 12px;
+  border-bottom: 2px solid var(--line); z-index: 1; }
+td, tbody th { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; }
+tbody th { font-weight: 600; width: 19%; }
+tr.group th { background: var(--group); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--muted); padding: 7px 12px; }
+td.yes { background: var(--yes); color: var(--yes-ink); }
+td.part { background: var(--part); color: var(--part-ink); }
+td.no { background: var(--no); color: var(--no-ink); }
+td.yes, td.part, td.no { width: 33%; }
+td > span:last-child { color: var(--ink); }
+.mark { display: inline-block; width: 1.5em; }
+td.yes > span, td.part > span, td.no > span { vertical-align: top; }
+td.edge { width: 15%; }
+.badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; }
+.badge.fit { background: var(--fit); color: var(--fit-ink); }
+.badge.gt { background: var(--gt); color: var(--gt-ink); }
+.badge.even { background: var(--even); color: var(--even-ink); font-weight: 500; }
+tr.hidden { display: none; }
+code { font-size: 0.9em; }
+footer { color: var(--muted); font-size: 0.85rem; margin-top: 14px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Fitatu vs GYM TRACKER</h1>
+<p class="sub">Feature comparison, state as of 2 November 2026. Full analysis and sources: <code>fitatu-vs-gym-tracker.md</code>.</p>
+<p class="sub"><strong>Snapshot.</strong> Added to GYM TRACKER after this date (merged in <code>e23e3f7</code>): copying a meal or a whole day, water tracker, fibre, sugars and salt, eating window, notes, muscles trained this week, body measurements and progress photos, dark mode, CSV export, meal reminder. Those rows still show the 2 November state.</p>
+<div class="bar" role="group" aria-label="Filter by edge">
+  <button type="button" data-f="all" aria-pressed="true">All (50)</button>
+  <button type="button" data-f="gt" aria-pressed="false">GYM TRACKER ahead (21)</button>
+  <button type="button" data-f="fit" aria-pressed="false">Fitatu ahead (19)</button>
+  <button type="button" data-f="even" aria-pressed="false">Tie / split (10)</button>
+</div>
+<p class="legend"><span>✅ has it</span><span>⚠️ partial, paid or limited</span><span>❌ doesn't have it</span><span>Fitatu tiers: Free · Premium · P+AI (Premium+AI)</span></p>
+<div class="wrap">
+<table>
+<thead><tr><th scope="col">Feature</th><th scope="col">Fitatu</th><th scope="col">GYM TRACKER</th><th scope="col">Edge</th></tr></thead>
+<tbody>
+<tr class="group"><th colspan="4" scope="colgroup">Business</th></tr>
+<tr data-edge="gt"><th scope="row">Price</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>Free with ads; Premium 39.99 / 69.99 / 99.99 zł, P+AI 49.99 / 119.99 / 169.99 zł (App Store PL in-app purchases)</span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>0 zł, no ads, optional &quot;buy me an espresso&quot; donation</span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr data-edge="even"><th scope="row">Account / login</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Required account, cloud</span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>None needed</span></td><td class="edge"><span class="badge even">depends</span></td></tr>
+<tr data-edge="fit"><th scope="row">Sync across devices</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Cloud</span></td><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>Export/import one file only</span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+<tr data-edge="gt"><th scope="row">Ads</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>Yes in Free (reviews complain about length)</span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>None</span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr data-edge="fit"><th scope="row">Languages</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>7 (EN, PL, DE, FR, IT, ES, NL)</span></td><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>2 (PL, EN)</span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+<tr class="group"><th colspan="4" scope="colgroup">Platforms</th></tr>
+<tr data-edge="fit"><th scope="row">iOS / Android native</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Both stores</span></td><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>Installable web app (PWA) + small &quot;Zdrowie&quot; companion (Android APK, iOS via TestFlight; store release pending)</span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+<tr data-edge="gt"><th scope="row">Works offline</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>Partly</span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Fully, from the first visit (service worker)</span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr data-edge="gt"><th scope="row">Desktop</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>Desktop menu access (Premium)</span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Same app in any browser</span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr data-edge="even"><th scope="row">Smartwatch app</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Apple Watch (goals, water, fasting; Premium)</span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Garmin Connect IQ app (steps, HR, stress, Body Battery)</span></td><td class="edge"><span class="badge even">split</span></td></tr>
+<tr data-edge="fit"><th scope="row">Home-screen widget</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Remaining kcal/macros (Premium)</span></td><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+<tr class="group"><th colspan="4" scope="colgroup">Strength training</th></tr>
+<tr data-edge="gt"><th scope="row">Exercise library</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>Activity catalogue for kcal burn</span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>114 exercises, 7 movement patterns, 16 muscle groups, animated mannequin, video</span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr data-edge="gt"><th scope="row">Ready workouts</th><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>38 workouts (+32 goal-profile workouts)</span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr data-edge="gt"><th scope="row">Training plans</th><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>54 classic 12-week variants, 6 goal profiles (16 plans), custom plans</span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr data-edge="gt"><th scope="row">Automatic progression (reps → weight)</th><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Calibration sets, per-equipment weight ladders, test sets</span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr data-edge="gt"><th scope="row">Guided session + rest timer</th><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Set-by-set, ACSM rest times, wake lock, survives a reload</span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr data-edge="gt"><th scope="row">Plan advisor (volume, balance, rhythm)</th><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Compares plans against ACSM guidance and research</span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr data-edge="gt"><th scope="row">Schedule with deadlines, catch-up window</th><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Calendar, 3-day grace window, &quot;change plan from today&quot;</span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr data-edge="gt"><th scope="row">Gamification</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>Active-day rewards</span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Points, 73 badge families, avatar XP, share cards</span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr data-edge="gt"><th scope="row">Exercise &quot;snacks&quot;</th><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span></span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr class="group"><th colspan="4" scope="colgroup">Activity</th></tr>
+<tr data-edge="even"><th scope="row">Steps / cardio</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Synced from devices; burned kcal can raise the daily goal</span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Steps, treadmill, bike (speed or watts), dance; movement does not raise the food goal (by design)</span></td><td class="edge"><span class="badge even">split</span></td></tr>
+<tr data-edge="fit"><th scope="row">Integrations</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Apple Health and Health Connect (two-way), Garmin Connect, Fitbit, Samsung Health, Huawei Health, Strava, Polar Flow</span></td><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>Apple Health / Health Connect via companion app (reads only), Garmin watch app</span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+<tr class="group"><th colspan="4" scope="colgroup">Nutrition: logging</th></tr>
+<tr data-edge="even"><th scope="row">Barcode scanner</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Free</span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Plus a side-by-side comparison of scanned products for your goal</span></td><td class="edge"><span class="badge even">tie (GYM TRACKER+)</span></td></tr>
+<tr data-edge="fit"><th scope="row">Food database</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>&quot;91% of products on the market&quot;, +100k/month, dietitian-moderated (vendor claim)</span></td><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>~42k products: 29,255 Open Food Facts + 3,208 online-shop + 9,931 Selgros</span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+<tr data-edge="gt"><th scope="row">Nutri-Score / NOVA / Eco-Score, allergens</th><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span>not advertised</span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span></span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr data-edge="gt"><th scope="row">Store prices</th><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Open Prices, online shops, Selgros; cost per 10 g protein</span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr data-edge="even"><th scope="row">Restaurant menus</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Chains (McDonald&#x27;s, KFC…) in the database</span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>33 chains, 2,342 items, source + date checked</span></td><td class="edge"><span class="badge even">tie</span></td></tr>
+<tr data-edge="even"><th scope="row">AI photo recognition</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>P+AI; cloud; &quot;AI 2.0 Acai&quot;, Kantar-tested on 160 dishes (commissioned by Fitatu)</span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Free, on-device SigLIP 2, 947 dishes, range estimate; kcal/100 g within ±25% on ~75% of test photos (internal benchmark)</span></td><td class="edge"><span class="badge even">split (accuracy vs privacy/price)</span></td></tr>
+<tr data-edge="fit"><th scope="row">AI text logging</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>P+AI</span></td><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+<tr data-edge="fit"><th scope="row">AI voice logging</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>P+AI</span></td><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+<tr data-edge="fit"><th scope="row">AI label scan (add product)</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span></span></td><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+<tr data-edge="even"><th scope="row">Custom products / sets / favourites</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span></span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span></span></td><td class="edge"><span class="badge even">tie</span></td></tr>
+<tr data-edge="fit"><th scope="row">Copy / delete a whole day</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>Premium</span></td><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+<tr class="group"><th colspan="4" scope="colgroup">Nutrition: goals</th></tr>
+<tr data-edge="gt"><th scope="row">Calorie and macro target</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Automatic + custom, 1–6 meals</span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>NASEM 2023 estimate, 5 diet styles, adjusted every Monday from the weight trend</span></td><td class="edge"><span class="badge gt">GYM TRACKER (adaptive)</span></td></tr>
+<tr data-edge="fit"><th scope="row">Different goal per day</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>Premium</span></td><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span>One target per day by design</span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+<tr data-edge="fit"><th scope="row">Micronutrients</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>38–39 vitamins and minerals</span></td><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>Only as lab-driven targets, not tracked in the diary</span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+<tr data-edge="fit"><th scope="row">Water tracker</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span></span></td><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+<tr data-edge="fit"><th scope="row">Intermittent fasting timer</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>1 scheme Free, 4 in Premium</span></td><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+<tr data-edge="fit"><th scope="row">Habits</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>Basic Free, 22 habits Premium</span></td><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>Weekly habits inside a lab-results plan only</span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+<tr data-edge="even"><th scope="row">Weight trend + goal forecast</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span></span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Trend, pace, goal date</span></td><td class="edge"><span class="badge even">tie</span></td></tr>
+<tr data-edge="fit"><th scope="row">Body measurements (waist etc.)</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>Premium (advanced)</span></td><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span>Weight and height only</span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+<tr data-edge="fit"><th scope="row">Carb exchanges (diabetes)</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span></span></td><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+<tr class="group"><th colspan="4" scope="colgroup">Nutrition: planning</th></tr>
+<tr data-edge="gt"><th scope="row">Meal plans / menus</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>7 menus: Balance, Vege, Less sugar, Keto, Gluten-free, High-protein (Premium)</span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Meal-prep planner, 5–14 days, cook-ahead blocks, one store, styles and exclusions; Excel plan import</span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr data-edge="gt"><th scope="row">Shopping list</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>Premium</span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Aisle by aisle, packs counted, online links, prices</span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr data-edge="even"><th scope="row">Recipes</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>All recipes in Premium</span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Protein-first, all ingredients from one store, 11 no-cook sets</span></td><td class="edge"><span class="badge even">split</span></td></tr>
+<tr data-edge="fit"><th scope="row">&quot;What can I cook from what I have&quot;</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>Smart Fridge (Premium)</span></td><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>&quot;Propozycja dnia&quot; from home + nearby</span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+<tr data-edge="gt"><th scope="row">Nearby: where and what to eat now</th><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>OpenStreetMap, best pick for the remaining goal, walking route</span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr data-edge="gt"><th scope="row">Lab results → diet</th><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Reads lab PDF/photo on the device (~65 markers), red flags, up to 3 diet goals, retest date</span></td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr class="group"><th colspan="4" scope="colgroup">Data &amp; privacy</th></tr>
+<tr data-edge="gt"><th scope="row">Where data lives</th><td class="plain">Fitatu cloud; App Store label: health data, email, photos and search history linked to you; usage data used for tracking</td><td class="plain">Browser only (localStorage + IndexedDB); photos and lab files never leave the phone</td><td class="edge"><span class="badge gt">GYM TRACKER</span></td></tr>
+<tr data-edge="even"><th scope="row">Export</th><td class="part"><span class="mark" aria-label="Partial or paid" title="Partial or paid">⚠️</span><span>XLS/CSV (Premium)</span></td><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span>Full backup file (JSON), free</span></td><td class="edge"><span class="badge even">tie</span></td></tr>
+<tr data-edge="fit"><th scope="row">Bowel diary (&quot;Toilet&quot;)</th><td class="yes"><span class="mark" aria-label="Has it" title="Has it">✅</span><span></span></td><td class="no"><span class="mark" aria-label="Does not have it" title="Does not have it">❌</span><span></span></td><td class="edge"><span class="badge fit">Fitatu</span></td></tr>
+</tbody>
+</table>
+</div>
+<footer>Fitatu column: vendor and app-store claims, not hand-tested. GYM TRACKER column: repository at 41eba6d (v3.0.0).</footer>
+</main>
+<script>
+const buttons = document.querySelectorAll('.bar button');
+buttons.forEach(b => b.addEventListener('click', () => {
+  const f = b.dataset.f;
+  buttons.forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  document.querySelectorAll('tbody tr').forEach(tr => {
+    if (tr.classList.contains('group')) return;
+    tr.classList.toggle('hidden', f !== 'all' && tr.dataset.edge !== f);
+  });
+  document.querySelectorAll('tbody tr.group').forEach(g => {
+    let n = g.nextElementSibling, any = false;
+    while (n && !n.classList.contains('group')) { if (!n.classList.contains('hidden')) any = true; n = n.nextElementSibling; }
+    g.classList.toggle('hidden', !any);
+  });
+}));
+</script>
+</body>
+</html>
