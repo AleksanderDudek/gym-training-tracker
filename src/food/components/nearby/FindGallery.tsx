@@ -67,6 +67,7 @@ const T = text({
     more: (n: number) => `Pokaż więcej (${formatNumber(n, 0)})`,
     waiting: 'Szukam sklepów w pobliżu — lista zaraz się zapełni.',
     noneNear: 'W sklepach w pobliżu nie ma nic takiego.',
+    failed: 'Nie udało się pobrać sklepów w pobliżu. Spróbuj ponownie u góry albo pokaż wszystkie produkty.',
     showAll: (n: number) => `Pokaż wszystkie (${formatNumber(n, 0)})`,
     noneFiltered: 'Nic nie spełnia wszystkich filtrów.',
     clearFilters: 'Wyczyść filtry',
@@ -115,6 +116,7 @@ const T = text({
     more: (n: number) => `Show more (${formatNumber(n, 0)})`,
     waiting: 'Looking for shops nearby — the list will fill in shortly.',
     noneNear: 'Nothing like that in the shops nearby.',
+    failed: 'Couldn’t fetch the shops nearby. Try again above or show all products.',
     showAll: (n: number) => `Show all (${formatNumber(n, 0)})`,
     noneFiltered: 'Nothing matches all the filters.',
     clearFilters: 'Clear filters',
@@ -218,6 +220,8 @@ interface Props {
   located: boolean;
   /** The shops around are still arriving: „nothing nearby” is not final yet. */
   shopsPending: boolean;
+  /** Fetching the shops around failed and nothing is kept from before: „nothing nearby” would be a guess. */
+  shopsFailed: boolean;
   scope: Scope;
   sort: FindSort;
   pickedItems: FindItem[];
@@ -273,7 +277,9 @@ export function FindGallery(props: Props) {
 
   const kinds = useMemo(() => {
     if (result.started) return [];
-    const nearOnly = located && scope === 'near';
+    // Counted nearby only once nearby chains are known: while they load, after a failed fetch or with
+    // none in the radius, every idea would count 0 and the start screen would be empty.
+    const nearOnly = located && scope === 'near' && props.byChain.size > 0;
     return KINDS.map((k) => ({ ...k, count: countKind(k.q, props.products, props.index, nearOnly, props.byChain) })).filter(
       (k) => k.count > 0,
     );
@@ -285,14 +291,15 @@ export function FindGallery(props: Props) {
   const shown = page.key === listKey ? page.shown : PAGE;
   const items = result.items.slice(0, shown);
   const picked = new Set(find.picked);
-  const full = find.picked.length >= MAX_PICKED;
+  // Counted on the products the app knows: a code from an old link that is no longer in the data does not take a place.
+  const full = pickedItems.length >= MAX_PICKED;
 
   const empty = (() => {
     if (!result.started || result.items.length > 0) return null;
     if (scope === 'near' && facets.scope.all > 0) {
       return (
         <>
-          <p className="empty fd-near-empty">{props.shopsPending ? T.waiting : T.noneNear}</p>
+          <p className="empty fd-near-empty">{props.shopsPending ? T.waiting : props.shopsFailed ? T.failed : T.noneNear}</p>
           <button type="button" className="btn ghost sm" onClick={() => setFind({ scope: 'all' })}>
             {T.showAll(facets.scope.all)}
           </button>

@@ -27,6 +27,7 @@ const T = text({
     answer: 'Gdzie iść',
     noPlace: 'Ustal, gdzie jesteś — kliknij na mapie albo wpisz adres powyżej.',
     waiting: 'Szukam sklepów w pobliżu…',
+    failed: 'Nie udało się pobrać sklepów w pobliżu. Spróbuj ponownie u góry.',
     noneNear: (radius: string) =>
       `Żadnego z wybranych produktów nie sprzedaje sieć ze sklepem w promieniu ${radius}. Zwiększ promień.`,
     allIn: 'Wszystko w jednym sklepie:',
@@ -69,6 +70,7 @@ const T = text({
     answer: 'Where to go',
     noPlace: 'Set where you are — click on the map or type an address above.',
     waiting: 'Looking for shops nearby…',
+    failed: 'Couldn’t fetch the shops nearby. Try again above.',
     noneNear: (radius: string) => `None of the picked products is sold by a chain with a shop within ${radius}. Widen the radius.`,
     allIn: 'Everything in one shop:',
     allInOne: 'You’ll get it here:',
@@ -111,6 +113,8 @@ interface Props {
   radius: number;
   /** The shops around are still arriving. */
   shopsPending: boolean;
+  /** Fetching the shops around failed and nothing is kept from before. */
+  shopsFailed: boolean;
   shown: Parameters<typeof OsmCredit>[0]['shown'];
   dataAsOf: Parameters<typeof OsmCredit>[0]['dataAsOf'];
   onBack: () => void;
@@ -132,6 +136,7 @@ export function FindShops({
   center,
   radius,
   shopsPending,
+  shopsFailed,
   shown,
   dataAsOf,
   onBack,
@@ -183,7 +188,7 @@ export function FindShops({
   const answer = (() => {
     if (!center) return <p className="tight">{T.noPlace}</p>;
     const first = hits.plan[0];
-    if (!first) return <p className="tight">{shopsPending ? T.waiting : T.noneNear(radiusLabel(radius))}</p>;
+    if (!first) return <p className="tight">{shopsPending ? T.waiting : shopsFailed ? T.failed : T.noneNear(radiusLabel(radius))}</p>;
     const several = hits.plan.length > 1;
     const lead = several
       ? T.split(hits.plan.length)
@@ -267,7 +272,7 @@ export function FindShops({
           <li className="fd-near-key-you">{T.you}</li>
           <li className="fd-near-key-great">{T.keyAll}</li>
           <li className="fd-near-key-ok">{T.keySome}</li>
-          {stopIds.length > 1 && <li className="fd-near-key-num">{T.keyStop}</li>}
+          {stopIds.length > 0 && <li className="fd-near-key-num">{T.keyStop}</li>}
         </ul>
         <div className="btnrow fd-near-map-actions">
           <button type="button" className="btn sm ghost" onClick={locate}>

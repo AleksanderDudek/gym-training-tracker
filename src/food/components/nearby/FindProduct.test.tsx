@@ -219,6 +219,43 @@ describe('Znajdź produkt', () => {
     expect(window.localStorage.getItem('produkty-pl:nearby-view')).toBe('find');
     expect(screen.getByRole('searchbox', { name: 'Szukaj rodzaju produktu' })).toHaveValue('');
   }, 15_000);
+
+  test('gdy sklepów nie udało się pobrać: podpowiedzi zostają, a puste listy mówią, co się stało', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>busy</html>', { status: 504 })));
+    const user = userEvent.setup();
+    const { unmount } = render(<NearbyPage />);
+    expect(await screen.findByText(/przeciążony/, {}, { timeout: 4000 })).toBeInTheDocument();
+    // Bez sklepów w okolicy podpowiedzi liczą całą bazę — także tofu, którego tu nigdzie nie ma.
+    const ideas = screen.getByRole('group', { name: 'Podpowiedzi' });
+    expect(within(ideas).getByRole('button', { name: /^Tofu\s*1$/ })).toBeInTheDocument();
+    await user.click(within(ideas).getByRole('button', { name: /^Skyr\s*1$/ }));
+    expect(screen.getByText('Nie udało się pobrać sklepów w pobliżu. Spróbuj ponownie u góry albo pokaż wszystkie produkty.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pokaż wszystkie (1)' })).toBeInTheDocument();
+    unmount();
+
+    window.history.replaceState(null, '', '#/w-poblizu?widok=szukaj&wybrane=2&mapa=1');
+    render(<NearbyPage />);
+    expect(await screen.findByText('Nie udało się pobrać sklepów w pobliżu. Spróbuj ponownie u góry.', {}, { timeout: 4000 })).toBeInTheDocument();
+  }, 15_000);
+
+  test('sieć z linku, której tu nie ma, nie opróżnia galerii', async () => {
+    window.history.replaceState(null, '', '#/w-poblizu?widok=szukaj&q=skyr&sieci=auchan');
+    render(<NearbyPage />);
+    await shopsIn();
+    expect(screen.getByText('1 produkt w sklepach w pobliżu')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Skyr naturalny', pressed: false })).toBeInTheDocument();
+  }, 15_000);
+
+  test('kody spoza bazy (stary link) nie zajmują miejsc w wybranych', async () => {
+    window.history.replaceState(null, '', '#/w-poblizu?widok=szukaj&q=gouda&wybrane=a,b,c,d,e,f,g,h,i,2');
+    const user = userEvent.setup();
+    render(<NearbyPage />);
+    await shopsIn();
+    expect(screen.getByRole('region', { name: 'Wybrane produkty' })).toHaveTextContent('Wybrane: 1');
+    await user.click(card('Żółty ser Gouda'));
+    expect(query().get('wybrane')).toBe('2,1');
+    expect(screen.getByRole('region', { name: 'Wybrane produkty' })).toHaveTextContent('Wybrane: 2');
+  }, 15_000);
 });
 
 describe('karta produktu', () => {

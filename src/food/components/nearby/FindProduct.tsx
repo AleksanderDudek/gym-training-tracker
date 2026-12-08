@@ -109,6 +109,7 @@ function Find({
   const byChain = useMemo(() => new Map(chains.map((c) => [c.chain, c])), [chains]);
   const located = geo.position !== null;
   const shopsPending = located && (osm.status === 'loading' || osm.status === 'idle');
+  const shopsFailed = located && osm.status === 'error' && placed.length === 0;
 
   const index = useMemo(() => typeIndex(products, dict.categories), [products, dict.categories]);
   // Without a position nothing is „nearby”, and nothing is near or far.
@@ -120,7 +121,9 @@ function Find({
         products,
         index,
         categoryNames: dict.categories,
-        filters: { q: find.q, type: find.type, scope, chains: find.chains, brand: find.brand, traits: find.traits },
+        // Only chains that are around count: a chain from a shared link with no shop here (or before the
+        // shops arrive) has no chip to switch it off, and would empty the gallery without saying why.
+        filters: { q: find.q, type: find.type, scope, chains: find.chains.filter((c) => byChain.has(c)), brand: find.brand, traits: find.traits },
         sort,
         byChain,
       }),
@@ -141,12 +144,13 @@ function Find({
   const togglePick = useCallback(
     (code: string) =>
       update((s) => {
-        const picked = s.find.picked;
-        if (picked.includes(code)) return { find: { ...s.find, picked: picked.filter((c) => c !== code) } };
+        if (s.find.picked.includes(code)) return { find: { ...s.find, picked: s.find.picked.filter((c) => c !== code) } };
+        // Codes from an old link that are no longer in the data are dropped here, so they never take a place.
+        const picked = s.find.picked.filter((c) => byCode.has(c));
         if (picked.length >= MAX_PICKED) return {};
         return { find: { ...s.find, picked: [...picked, code] } };
       }),
-    [update],
+    [update, byCode],
   );
 
   // The gallery's place is kept while the map is open: Back lands on the card that was last ticked.
@@ -209,6 +213,7 @@ function Find({
           center={geo.position}
           radius={state.radius}
           shopsPending={shopsPending}
+          shopsFailed={shopsFailed}
           shown={osm.shown}
           dataAsOf={osm.dataAsOf}
           onBack={() => closeEntry({ find: { ...find, map: false } })}
@@ -231,6 +236,7 @@ function Find({
           byChain={byChain}
           located={located}
           shopsPending={shopsPending}
+          shopsFailed={shopsFailed}
           scope={scope}
           sort={sort}
           pickedItems={pickedItems}
