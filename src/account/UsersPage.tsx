@@ -339,7 +339,7 @@ export default function UsersPage() {
                 {!load.data.autoApprove && <p className="hint">{T.autoOff}</p>}
               </>
             )}
-            <div className="seg" role="group" aria-label={T.filter}>
+            <div className="seg ac-filter" role="group" aria-label={T.filter}>
               {FILTERS.map((f) => (
                 <button
                   key={f ?? 'all'}
