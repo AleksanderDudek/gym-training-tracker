@@ -73,6 +73,8 @@ nie wie, gdzie jesteś.
 | 15 | **Nic nowego nie idzie przez sieć**: baza produktów i sklepy z OSM są te same co w pozostałych widokach. Brak nowych zdarzeń statystyk. | Prywatność bez zmian; statystyka wymagałaby katalogu zdarzeń, polityki prywatności i opisu — nie jest potrzebna, żeby funkcja działała. |
 | 16 | **Kod**: logika w `src/food/nearby/find.ts` (czyste funkcje: indeks, dostępność, filtry z liczbami, kolejność, plan i sieci dla wybranych), adres w `nearby/url.ts`, ekrany w `components/nearby/Find*.tsx`, style dopisane do `components/nearby/nearby.css` (prefiks `fd-near-`). | Ten sam podział co „Zjedz teraz” (`nearby/eat.ts` + `EatNow.tsx`): logika testowana bez DOM, ekran cienki. Jeden arkusz na obszar — tak liczy `css.test.ts`. |
 | 17 | Żeton sieci: „Biedronka 45 · 280 m” (nazwa, liczba produktów, odległość). | Pierwsza wersja „Biedronka 280 m 45” czytała się jak „280 m 45” — sprawdzone na zrzucie z telefonu. |
+| 18 | Gdy sieci w pobliżu nie są znane (wczytywanie, błąd pobierania, żadnej w promieniu), podpowiedzi liczą całą bazę; przy błędzie pusta lista mówi „Nie udało się pobrać sklepów”, nie „nie ma nic takiego”. | Z przeglądu: liczenie „w pobliżu” dawało same zera i pusty ekran startowy dokładnie wtedy, gdy brakuje danych. |
+| 19 | Filtr sieci bierze tylko sieci obecne w okolicy; sieć z linku, której tu nie ma, zostaje w adresie, ale nie działa. Limit 10 wybranych liczy tylko produkty z bazy. | Z przeglądu: niewidoczny filtr (bez chipa) opróżniał galerię, a „Wyczyść filtry” kasował stan z linku. |
 
 ## Poza zakresem / na później
 
