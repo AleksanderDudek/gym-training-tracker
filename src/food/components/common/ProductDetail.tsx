@@ -1,4 +1,4 @@
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, MapPin } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { text } from '../../../i18n';
 import { brandLine, names } from '../../lib/display';
@@ -6,6 +6,9 @@ import { formatDate, formatGrams, formatKcal, formatPrice } from '../../lib/form
 import { NUTRIENT_LABELS, PALM_OIL_LABELS, TRI_LABELS } from '../../lib/labels';
 import { NUTRIENTS, type Dictionaries, type Product } from '../../lib/types';
 import { onlineShop } from '../../online/shops';
+import { streetChains } from '../../nearby/find';
+import { findQuery } from '../../nearby/url';
+import { NEARBY_PATH } from '../../../routing';
 import { PriceTag } from './PriceTag';
 import { ProductImage } from './ProductImage';
 import { ScoreBadge } from './ScoreBadge';
@@ -45,6 +48,7 @@ const T = text({
     labels: 'Etykiety',
     diet: 'Dieta',
     stores: 'Sklepy',
+    whereNearby: 'Gdzie kupię w pobliżu?',
     barcode: 'Kod kreskowy',
     off: 'Zobacz w Open Food Facts',
   },
@@ -76,6 +80,7 @@ const T = text({
     labels: 'Labels',
     diet: 'Diet',
     stores: 'Shops',
+    whereNearby: 'Where can I buy it nearby?',
     barcode: 'Barcode',
     off: 'See it on Open Food Facts',
   },
@@ -91,6 +96,11 @@ interface Props {
   onClose: () => void;
   /** „Pokaż porównanie” on a page that shows it itself; elsewhere the link goes to Produkty. */
   onShowCompare?: () => void;
+  /**
+   * „Gdzie kupię w pobliżu?” — the product's shops on the map of „Znajdź produkt”. Off on that view
+   * itself, where the link would lead back to where the card was opened.
+   */
+  nearbyLink?: boolean;
 }
 
 const IMAGE_LABELS = T.images;
@@ -121,7 +131,7 @@ function Tags({ items }: { items: string[] }) {
  * Montuje się otwarta; strona pokazuje ją, dopóki adres ma `p=`. Zamknięta przyciskiem Wstecz
  * (odmontowana) oddaje fokus karcie, z której ją otwarto — pilnuje tego `Sheet`.
  */
-export function ProductDetail({ product: p, dict, onClose, onShowCompare }: Props) {
+export function ProductDetail({ product: p, dict, onClose, onShowCompare, nearbyLink = true }: Props) {
   const kinds = (Object.keys(IMAGE_LABELS) as ImageKind[]).filter((k) => p.images[k]);
   const [shown, setShown] = useState<ImageKind>(kinds[0] ?? 'front');
 
@@ -275,6 +285,12 @@ export function ProductDetail({ product: p, dict, onClose, onShowCompare }: Prop
       {p.stores.length > 0 && (
         <Block title={T.stores}>
           <p>{names(dict, 'stores', p.stores).join(', ')}</p>
+          {nearbyLink && streetChains(p).length > 0 && (
+            <a className="btn ghost sm fd-detail-nearby" href={`${NEARBY_PATH}?${findQuery([p.code])}`}>
+              <MapPin size={18} strokeWidth={2} aria-hidden />
+              {T.whereNearby}
+            </a>
+          )}
         </Block>
       )}
 

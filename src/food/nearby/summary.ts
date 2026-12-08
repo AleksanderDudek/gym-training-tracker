@@ -11,7 +11,7 @@ export interface Placement {
   otherCount: number;
 }
 
-export function placeShops(shops: Shop[], center: LatLon, radius: number, knownChains: Set<string>): Placement {
+export function placeShops(shops: Shop[], center: LatLon, radius: number, knownChains: ReadonlySet<string>): Placement {
   const inside = shops
     .map((shop) => ({ ...shop, distance: distanceMeters(center, shop) }))
     .filter((shop) => shop.distance <= radius)

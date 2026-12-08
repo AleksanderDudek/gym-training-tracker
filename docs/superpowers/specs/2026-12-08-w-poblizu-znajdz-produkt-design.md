@@ -46,8 +46,10 @@ nie wie, gdzie jesteś.
  ④ mapa (?mapa=1, wpis w historii — Wstecz wraca do galerii):
     wybrane produkty, każdy z „najbliżej: Lidl · 350 m” albo „nie ma w pobliżu — online: …”
     odpowiedź: „Wszystko w jednym sklepie: Lidl · 350 m · 5 min” [Prowadź]
-    mapa: zielone — sklep sieci, która ma wszystko; złote — część
-    lista sklepów (najbliższe najpierw) z „ma 2 z 3: …”, godziny, [Prowadź]
+       albo plan: „Żaden sklep nie ma wszystkiego — najbliżej w 2 sklepach: 1. Biedronka (skyry) 2. Żabka (kabanosy)”
+    mapa: zielone — sklep sieci, która ma wszystko; złote — część; przystanki planu ponumerowane
+    wybrane produkty, każdy z „najbliżej: …” i „Usuń”
+    lista sieci (najbliższy sklep sieci + „i n innych”), najpierw z większą częścią wybranych
 ```
 
 ## Decyzje
@@ -64,19 +66,19 @@ nie wie, gdzie jesteś.
 | 8 | **Kolejność**: Najbliżej (domyślna z pozycją), Najwięcej białka, Białko na 100 kcal, Najmniej kcal, Popularne (domyślna bez pozycji). Bez sortowania po cenie. | „Białko na 100 kcal” to najlepsza miara „sytego białka” dla redukcji. Ceny ma kilka procent produktów, a cena paczki różnej wielkości nie porównuje produktów — sortowanie po niej by kłamało. |
 | 9 | **Karta galerii**: zdjęcie, nazwa, marka · gramatura, „kcal · białko / 100 g”, najbliższe sieci z odległością (do dwóch, „+n”). Stuknięcie w kartę zaznacza (`aria-pressed`, znaczek ✓), osobny przycisk ⓘ otwiera istniejącą kartę produktu. Najpierw 24 karty, potem „Pokaż więcej”. | Zaznaczanie to główna czynność tego ekranu, więc dostaje całą kartę. Szczegóły zostają pod ręką (skład, alergeny), ale nie zabierają stuknięcia. 24 karty to ok. 6 ekranów na telefonie; więcej na raz to długi render bez korzyści. |
 | 10 | **Wybór przeżywa zmianę wyszukiwania** (do 10 produktów). Pasek wyboru przyklejony do dołu, z „Wyczyść” i „Pokaż na mapie (n)”. Na mapie wybrane są listą z przyciskiem „Usuń”. | „Skyr i kabanosy” to dwa wyszukiwania — wybór musi z nich obu złożyć jeden koszyk. Limit 10 trzyma adres krótkim i mapę czytelną. |
-| 11 | **Krok mapy**: (a) wybrane produkty, każdy z najbliższym sklepem albo „nie ma w pobliżu” + gdzie indziej/online; (b) odpowiedź „Wszystko w jednym sklepie: …” albo „Żaden sklep w pobliżu nie ma wszystkiego — najwięcej: 2 z 3 w …”; (c) mapa: sklepy sieci z co najmniej jednym wybranym — zielone, gdy sieć ma wszystkie dostępne w okolicy, złote, gdy część; (d) lista sklepów najbliższe najpierw (8, potem „Pokaż więcej”) z liczbą i nazwami produktów, godzinami otwarcia i „Prowadź”. | Najczęstsza potrzeba to „jeden sklep, wszystko” — dostaje własną odpowiedź na górze. Lista pod mapą daje to samo bez stukania w pinezki (i dla czytnika ekranu). „Wszystkie” liczy się tylko z produktów, które w ogóle są w okolicy — inaczej jeden nieosiągalny produkt gasiłby każdą zieleń. |
+| 11 | **Krok mapy**, w tej kolejności: (a) **„Gdzie iść”** — jeden sklep, gdy któryś ma wszystko; inaczej **plan**: najbliższy sklep z największą częścią wybranych, potem najbliższy z największą częścią reszty, najwyżej 3 przystanki, każdy z „Kupisz: …”, adresem, godzinami i „Prowadź”; (b) mapa: sklepy sieci z co najmniej jednym wybranym — zielone, gdy sieć ma wszystkie dostępne w okolicy, złote, gdy część; przystanki planu jako ponumerowane pinezki; (c) wybrane produkty, każdy z najbliższym sklepem albo „nie ma w pobliżu” + gdzie indziej/online, z „Usuń”; (d) **lista sieci** (nie sklepów): najbliższy sklep sieci, „i n innych sklepów tej sieci”, co ma — najpierw sieci z większą częścią wybranych. | Sprawdzone na prawdziwych danych (centrum Warszawy, skyr + kabanosy): wybory zwykle należą do różnych sieci (skyr Fruvita — Biedronka, kabanosy — Żabka), więc „jeden sklep ze wszystkim” rzadko istnieje, a lista 57 sklepów powtarzała „Żabka · 1 z 3” w kółko. Plan odpowiada na prawdziwe pytanie („dokąd iść”), a lista sieci mieści się na ekranie. Plan jest zachłanny i liczy odległość od użytkownika, nie trasę między sklepami — to mówi, gdzie najbliżej, nie optymalizuje spaceru. „Wszystkie” liczy się tylko z produktów, które w ogóle są w okolicy — inaczej jeden nieosiągalny produkt gasiłby każdą zieleń. |
 | 12 | **Uczciwy dopisek** pod mapą: „Wiemy, które sieci sprzedają produkt (Open Food Facts, strony sieci) — nie, czy jest dziś na półce w tym sklepie.” | Dane są na poziomie sieci i częściowo od ludzi. Obietnica „tu jest” byłaby nieprawdą. |
 | 13 | **Karta produktu (wszędzie poza tym widokiem) dostaje „Gdzie kupię w pobliżu?”**, gdy produkt ma sieć stacjonarną: link `#/w-poblizu?widok=szukaj&wybrane=<kod>&mapa=1`. | Ten sam problem pojawia się w „Produktach” i przepisach; jedno stuknięcie z karty prowadzi prosto do mapy. W samym widoku link byłby pętlą, więc go tam nie ma. |
 | 14 | **Adres strony**: `q`, `rodzaj`, `zakres=wszystkie`, `sieci`, `marka`, `cechy`, `kolejnosc`, `wybrane`, `mapa=1` — tylko w widoku „Znajdź produkt”. Pozycji, jak wszędzie w „W pobliżu”, w adresie nie ma. Zmiana widoku czyści stan wyszukiwania (jak otwarte miejsce i produkt). | Link do wyboru można wysłać i wrócić do niego Wstecz, nie zdradzając, gdzie się było. Wpisany tekst idzie do adresu po chwili przerwy (`useDebouncedDraft`), nie z każdym klawiszem. |
 | 15 | **Nic nowego nie idzie przez sieć**: baza produktów i sklepy z OSM są te same co w pozostałych widokach. Brak nowych zdarzeń statystyk. | Prywatność bez zmian; statystyka wymagałaby katalogu zdarzeń, polityki prywatności i opisu — nie jest potrzebna, żeby funkcja działała. |
-| 16 | **Kod**: logika w `src/food/nearby/find.ts` (czyste funkcje: indeks, dostępność, filtry z liczbami, kolejność, sklepy dla wybranych), adres w `nearby/url.ts`, ekrany w `components/nearby/Find*.tsx`, style w `components/nearby/find.css` (prefiks `fd-near-`). | Ten sam podział co „Zjedz teraz” (`nearby/eat.ts` + `EatNow.tsx`): logika testowana bez DOM, ekran cienki. |
+| 16 | **Kod**: logika w `src/food/nearby/find.ts` (czyste funkcje: indeks, dostępność, filtry z liczbami, kolejność, plan i sieci dla wybranych), adres w `nearby/url.ts`, ekrany w `components/nearby/Find*.tsx`, style dopisane do `components/nearby/nearby.css` (prefiks `fd-near-`). | Ten sam podział co „Zjedz teraz” (`nearby/eat.ts` + `EatNow.tsx`): logika testowana bez DOM, ekran cienki. Jeden arkusz na obszar — tak liczy `css.test.ts`. |
+| 17 | Żeton sieci: „Biedronka 45 · 280 m” (nazwa, liczba produktów, odległość). | Pierwsza wersja „Biedronka 280 m 45” czytała się jak „280 m 45” — sprawdzone na zrzucie z telefonu. |
 
 ## Poza zakresem / na później
 
 - „Dodaj wybrane do listy zakupów” — lista zakupów jest w diecie (`food/shop/`); połączenie ma sens, ale to
   osobna funkcja.
-- Trasa przez dwa sklepy, gdy żaden nie ma wszystkiego (problem pokrycia zbioru) — na razie lista per
-  produkt i „najwięcej w jednym” wystarczą.
+- Plan liczący trasę między sklepami (dziś: kolejne przystanki najbliżej użytkownika).
 - Sortowanie po cenie za kilogram — gdy cen będzie więcej.
 - Drogerie (Rossmann, Hebe) na mapie — wymagałyby `shop=chemist` w danych OSM aplikacji.
 

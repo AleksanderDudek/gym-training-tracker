@@ -198,3 +198,97 @@ p.fd-near-card-status:empty{display:none}
 /* Skąd dane mapy i z kiedy: wymagany przez licencję ODbL wpis o OpenStreetMap, drobnym drukiem. */
 .fd-near-credit{margin:8px 0 0;font-size:12.5px;line-height:1.45;color:var(--ink-soft);overflow-wrap:anywhere}
 .fd-near-credit a{color:var(--steel)}
+
+/* „Znajdź produkt” w „W pobliżu”: wyszukiwarka, galeria z wyborem i krok z mapą. Prefiks obszaru: `fd-near-`. */
+
+.fd-near-find{margin-top:14px}
+.fd-near-find > * + *{margin-top:12px}
+.fd-near-find-h{margin:0;font-size:19px}
+
+/* Pole jak w „Produktach” (17 px, żeby iPhone nie przybliżał strony) — tamten arkusz nie musi być wczytany. */
+.fd-near-find-search{position:relative}
+.fd-near-find-search > svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--ink-soft);pointer-events:none}
+.fd-near-find-search input{display:block;width:100%;min-height:48px;padding:11px 46px 11px 42px;font:inherit;font-size:17px;
+  border:1px solid var(--edge);border-radius:var(--r);background:var(--field);color:var(--ink);
+  -webkit-appearance:none;appearance:none}
+.fd-near-find-search input::placeholder{color:var(--ink-soft);opacity:1}
+.fd-near-find-search input:placeholder-shown{padding-right:10px}
+.fd-near-find-search input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+.fd-near-find-clear{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:44px;height:44px;
+  display:grid;place-items:center;padding:0;border:0;background:none;border-radius:50%;color:var(--ink-soft);
+  cursor:pointer;-webkit-tap-highlight-color:transparent}
+.fd-near-find-clear:active{background:var(--surface-2)}
+
+/* Podpowiedzi rodzajów: zawijane, nie przewijane — to cała treść ekranu startowego. */
+.fd-near-find-start{display:grid;gap:10px}
+.fd-near-find-start .chips{margin:0}
+.fd-near-find-start .hint{margin:0}
+.fd-near-find-kinds button{white-space:nowrap}
+p.fd-near-find-noplace{margin:0}
+
+.fd-near-find-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
+p.fd-near-find-count{margin:0;font-weight:600;font-size:15px}
+.fd-near-find-sort{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink-soft)}
+.fd-near-find-sort select{min-height:44px;padding:8px 10px;font:inherit;font-size:16px;color:var(--ink);
+  background:var(--field);border:1px solid var(--edge);border-radius:var(--r)}
+
+/* Karta galerii: cała zaznacza (przycisk nazwy z `::after`), ⓘ nad nią otwiera kartę produktu. */
+.fd-near-find-card.fd-near-find-on{border-color:var(--steel);box-shadow:0 0 0 2px var(--steel)}
+.fd-near-find-tick{position:absolute;top:8px;left:8px;z-index:1;display:grid;place-items:center;width:30px;height:30px;
+  border-radius:50%;background:var(--steel);color:var(--on-strong);box-shadow:0 1px 4px rgba(var(--shade),.25)}
+.fd-near-find-info{position:absolute;top:4px;right:4px;z-index:2;display:grid;place-items:center;width:44px;height:44px;
+  padding:0;border:0;border-radius:50%;background:none;color:var(--steel);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.fd-near-find-info::before{content:'';position:absolute;inset:7px;border-radius:50%;background:var(--surface);
+  box-shadow:0 1px 3px rgba(var(--shade),.18);z-index:-1}
+.fd-near-find-info:active::before{background:var(--surface-2)}
+.fd-near-find-info:focus-visible{outline:2px solid var(--steel);outline-offset:-4px}
+p.fd-near-find-nums{margin:2px 0 0;font-size:13.5px;font-weight:600}
+p.fd-near-find-nums small{font-weight:400;color:var(--ink-soft);white-space:nowrap}
+p.fd-near-find-where{margin:2px 0 0;font-size:12.5px;line-height:1.35;color:var(--ink-soft);overflow-wrap:anywhere}
+p.fd-near-find-where.fd-near-find-here{color:var(--ok);font-weight:600}
+.fd-near-find-where svg{vertical-align:-2px;margin-right:3px}
+.fd-near-find-more{margin-top:10px}
+
+/* Pasek wyboru: przyklejony nad dolnym paskiem aplikacji (gdy klawiatura chowa pasek — do dołu). */
+.fd-near-find-bar{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));z-index:20;display:grid;gap:6px;
+  margin:14px -14px 0;padding:10px 14px;background:var(--surface);border-top:1px solid var(--line);
+  box-shadow:0 -6px 16px rgba(var(--shade),.08)}
+@media (pointer:coarse){body:has(input:not([type=checkbox]):not([type=radio]):focus) .fd-near-find-bar{bottom:0}}
+p.fd-near-find-bar-text{margin:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+p.fd-near-find-bar-text span{color:var(--ink-soft)}
+p.fd-near-find-bar-full{margin:0;font-size:13px;color:var(--warn)}
+.fd-near-find-bar-btns{display:flex;gap:8px;justify-content:flex-end}
+.fd-near-find-bar-btns .btn{gap:6px}
+
+/* Krok z mapą. */
+.fd-near-find-step{margin-top:12px}
+.fd-near-find-back{gap:6px;margin-left:-8px}
+.fd-near-find-step h2{margin:6px 0 8px;font-size:19px}
+.fd-near-find-step h2:focus{outline:none}
+.fd-near-find-picked{margin:0;padding:0;list-style:none}
+.fd-near-find-picked li{display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:10px;
+  padding:8px 0;border-top:1px solid var(--line)}
+.fd-near-find-thumb{width:48px;height:48px;border:1px solid var(--line);border-radius:8px}
+.fd-near-find-picked-body p{margin:0}
+p.fd-near-find-picked-name{font-weight:600;font-size:14.5px;line-height:1.3;overflow-wrap:anywhere}
+.fd-near-find-remove{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;
+  background:none;color:var(--ink-soft);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.fd-near-find-remove:active{background:var(--surface-2)}
+.fd-near-find-plan{display:grid;gap:14px;margin:8px 0 6px;padding:0;list-style:none}
+.fd-near-find-plan li{display:flex;align-items:flex-start;gap:10px}
+.fd-near-find-stop{display:grid;gap:2px;justify-items:start;min-width:0}
+.fd-near-answer .fd-near-find-stop p{margin:0;font-size:14px}
+.fd-near-answer .fd-near-find-stop p.fd-near-find-best-name{font-weight:600;font-size:16px}
+.fd-near-find-stop .btn{margin-top:6px;gap:6px}
+p.fd-near-find-caveat{margin:6px 0 0}
+
+.fd-near-find-shops{margin-top:18px}
+.fd-near-find-shops h2{margin:0 0 6px;font-size:17px}
+.fd-near-find-shoplist{margin:0 0 8px;padding:0;list-style:none}
+.fd-near-find-shoplist li{display:grid;gap:2px;justify-items:start;padding:12px 0 12px 12px;border-top:1px solid var(--line);
+  border-left:4px solid var(--c-gold)}
+.fd-near-find-shoplist li.fd-near-find-all{border-left-color:var(--ok)}
+.fd-near-find-shoplist p{margin:0;font-size:13.5px}
+p.fd-near-find-shop-name{font-weight:600;font-size:15px}
+p.fd-near-find-shop-has{margin-top:2px;color:var(--ink)}
+.fd-near-find-shoplist .btn{margin-top:6px;gap:6px}
