@@ -472,9 +472,10 @@ na środku, jak każda PWA otwarta w szerokim oknie — sekcje nie rozlewają si
 **Nagłówki idą po kolei.** Tytuł w pasku aplikacji jest `h1`, sekcje ekranu `h2`. Audyt
 Lighthouse (telefon): dostępność 100, SEO 100.
 
-## Profil — historia bez konta
+## Profil — historia na urządzeniu
 
-Aplikacja nie zna maila, nazwiska ani hasła i nie zamierza poznać. „Profil” znaczy tu więc coś
+Profil nie zna maila, nazwiska ani hasła (konto, gdy jest włączone, służy tylko do logowania —
+zob. „Konta użytkowników”). „Profil” znaczy tu więc coś
 innego niż zwykle: nie tożsamość, tylko jedno miejsce, z którego widać przeszłość. Zakładka
 zastąpiła „Poziomy” — te same liczby siedzą teraz **przy** historii, zamiast obok niej, a pełny
 katalog poziomów i tak stał już w atlasie przy każdym ćwiczeniu.
@@ -607,6 +608,36 @@ pyta na stronie, zanim zakończy, i mówi wprost, że prowadzący traci dane od 
 telefonie, zostaje. Koniec po stronie prowadzącego telefon poznaje po odrzuconym tokenie, sprawdza stan
 i pokazuje uwagę na ekranie Dziś. Bez sieci zakończenie zapisuje się od razu u siebie, a serwer dowiaduje
 się przy następnym połączeniu.
+
+## Konta użytkowników
+
+Rejestracja, logowanie i dostęp do aplikacji — **tylko tyle**: konto nie niesie treningów,
+posiłków ani wyników, te zostają na telefonie (spec: `docs/superpowers/specs/2026-12-08-konta-uzytkownikow-design.md`).
+
+- **Włącza je build**: `VITE_ACCOUNTS=on` (w GitHubie zmienna repozytorium `ACCOUNTS`) przy ustawionym
+  adresie i kluczu Supabase (`SZTAB_URL`, `SZTAB_ANON_KEY` — ten sam projekt co Sztab). Bez przełącznika
+  aplikacja działa jak dotąd, bez bramki i bez zapytań.
+- **Rejestracja**: e-mail + hasło (≥ 10 znaków), potwierdzenie **sześciocyfrowym kodem z maila** wpisywanym
+  w aplikacji (link z maila na iPhonie otwiera Safari, nie aplikację z ikony). Reset hasła tak samo.
+- **Offline najpierw**: bramka decyduje z pamięci urządzenia (`gt-account`), serwer pyta w tle — przy starcie,
+  po powrocie do aplikacji, co 6 h. Brak sieci nigdy nie zatrzymuje treningu; odebrany dostęp działa przy
+  najbliższym sprawdzeniu.
+- **Dostęp**: domyślnie każdy zarejestrowany go ma (przełącznik „Nowi użytkownicy od razu z dostępem”).
+  Zablokowany widzi „Dostęp wstrzymany” z kopią swoich danych i wylogowaniem.
+- **Zarządzanie**: Ustawienia → Konto → „Użytkownicy i dostęp” (`#/uzytkownicy`, tylko administrator):
+  liczby, filtr, wyszukiwanie, blokada z notatką, przywrócenie, zatwierdzanie. Konto z MFA podaje kod.
+- **Baza**: migracja `apps/sztab/supabase/migrations/…_konta_aplikacji.sql` (tabele w `private`, tylko
+  funkcje RPC), testy `npm run test:db -w @gymtracker/sztab`.
+
+**Wdrożenie, w tej kolejności:**
+
+1. Supabase → Authentication → SMTP: własny serwer poczty (wbudowany wysyła tylko do członków organizacji).
+2. Authentication → Emails: szablony „Confirm signup” i „Reset password” z `apps/sztab/supabase/templates/`.
+3. Authentication → URL Configuration → Redirect URLs: adres aplikacji (np. `https://<konto>.github.io/<repo>/**`).
+4. `npx supabase db push --remote` w `apps/sztab`.
+5. Pierwszy administrator (SQL Editor, po założeniu konta w aplikacji):
+   `insert into private.app_admins (user_id) select id from auth.users where email = 'twój@adres';`
+6. Zmienna repozytorium `ACCOUNTS=on`, potem `git push`.
 
 ## Przekąski ruchowe
 

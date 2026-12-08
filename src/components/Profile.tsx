@@ -34,7 +34,7 @@ import { LOCALE, pluralEn, text } from '../i18n';
 import type { AppState, ExerciseId, LogTime } from '../types';
 
 /**
- * Profil: historia bez konta.
+ * Profil: historia liczona na urządzeniu.
  *
  * Aplikacja nie zna maila, nazwiska ani hasła i nie ma zamiaru poznać — wszystko siedzi
  * w tej przeglądarce. „Profil” znaczy tu więc coś innego niż zwykle: nie tożsamość,
@@ -67,8 +67,8 @@ const T = text({
     tenure: 'staż',
     lead: (
       <>
-        Wszystko, co zrobiłeś, policzone w jednym miejscu. Bez konta, bez maila i bez
-        wysyłania czegokolwiek na zewnątrz — te liczby nie opuszczają tej przeglądarki.
+        Wszystko, co zrobiłeś, policzone w jednym miejscu — na tym urządzeniu. Nic stąd nie
+        jest wysyłane: te liczby nie opuszczają tej przeglądarki.
       </>
     ) as ReactNode,
     firstLine: (date: string, ago: string, n: number) =>
@@ -157,7 +157,7 @@ const T = text({
     tenure: 'training age',
     lead: (
       <>
-        Everything you’ve done, counted in one place. No account, no email and nothing sent anywhere — these numbers
+        Everything you’ve done, counted in one place — on this device. Nothing here is sent anywhere: these numbers
         never leave this browser.
       </>
     ),

@@ -58,6 +58,9 @@ jobs:
           VITE_SZTAB_URL: ${{ vars.SZTAB_URL }}
           VITE_SZTAB_ANON_KEY: ${{ vars.SZTAB_ANON_KEY }}
           VITE_SZTAB_APP_URL: ${{ vars.SZTAB_APP_URL }}
+          # Konta użytkowników (rejestracja, logowanie, dostęp — src/account): „on” włącza bramkę. Najpierw
+          # baza (migracja konta_aplikacji), SMTP i szablony maili — kolejność w README, „Konta użytkowników”.
+          VITE_ACCOUNTS: ${{ vars.ACCOUNTS }}
 
       - uses: actions/configure-pages@v5
 

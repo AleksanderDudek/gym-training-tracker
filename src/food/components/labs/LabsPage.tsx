@@ -35,7 +35,7 @@ const T = text({
     dataTitle: 'Jak przechowywane są Twoje wyniki',
     dataOk: 'Rozumiem',
     data: [
-      'Tylko w tej przeglądarce na tym urządzeniu (IndexedDB). Nie ma konta ani serwera — wyniki nie trafiają do nikogo, także do twórcy aplikacji.',
+      'Tylko w tej przeglądarce na tym urządzeniu (IndexedDB). Wyniki nie trafiają na żaden serwer ani do nikogo, także do twórcy aplikacji.',
       'PDF i zdjęcie czyta telefon. Zapisuję tylko wartości, które potwierdzisz (badanie, wynik, zakres, data, laboratorium); sam plik nie jest przechowywany.',
       'Baza nie ma osobnego szyfrowania — chroni ją blokada telefonu. Każdy z dostępem do odblokowanego urządzenia i tej przeglądarki może je zobaczyć.',
       'Kopia danych (Ustawienia → Kopia danych) zawiera wyniki w zwykłym pliku JSON. Traktuj ją jak dokumentację medyczną.',
@@ -71,7 +71,7 @@ const T = text({
     dataTitle: 'How your results are stored',
     dataOk: 'I understand',
     data: [
-      'Only in this browser on this device (IndexedDB). There is no account and no server — results reach no one, the app’s author included.',
+      'Only in this browser on this device (IndexedDB). Results go to no server and reach no one, the app’s author included.',
       'The phone reads the PDF and the photo. I keep only the values you confirm (test, result, range, date, lab); the file itself is not stored.',
       'The database has no encryption of its own — the phone’s lock protects it. Anyone with the unlocked device and this browser can see them.',
       'A data backup (Settings → Data backup) holds the results in a plain JSON file. Treat it like a medical record.',
