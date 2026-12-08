@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { StrictMode } from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newIdSecret } from '@gymtracker/link';
@@ -61,6 +61,22 @@ function page(id: string) {
 const section = (name: string): HTMLElement => screen.getByRole('heading', { level: 2, name }).closest('.grp') as HTMLElement;
 
 /** Inna współpraca tego prowadzącego, która zajęła miejsce w terminie. */
+/**
+ * Pierwsze wczytanie skończone. Tryb ścisły pyta o terminy dwa razy; test zmienia serwer dopiero,
+ * gdy obie odpowiedzi wróciły i trafiły na ekran. Inaczej spóźniona druga odpowiedź (wolniejsze CI)
+ * odświeża listę w środku kroku testu — np. między „Zarezerwuj” a „Tak, rezerwuję”.
+ */
+async function settled() {
+  const slots = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/rpc/client_slots'));
+  await waitFor(() => expect(slots().length).toBeGreaterThanOrEqual(2));
+  await act(async () => {
+    await Promise.allSettled(vi.mocked(fetch).mock.results.map((r) => r.value as Promise<unknown>));
+    // Odpowiedź jeszcze czytana (`json()`) i zapisywana w stanie — dwa takty wystarczą.
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+  });
+}
+
 function takenByOther(slotId: string) {
   const any = [...server.connections.values()][0]!;
   server.connections.set('other', { ...any, id: 'other', tokenHash: null, bookings: [{ id: crypto.randomUUID(), slotId, cancelledAt: null, cancelledBy: null }] });
@@ -108,6 +124,7 @@ describe('wizyty', () => {
     const user = userEvent.setup();
     page(c.id);
     const free = await screen.findByText('Konsultacja').then(() => section('Wolne terminy'));
+    await settled();
     takenByOther(slot.id);
     await user.click(within(free).getByRole('button', { name: 'Zarezerwuj' }));
     await user.click(within(free).getByRole('button', { name: 'Tak, rezerwuję' }));
@@ -130,6 +147,7 @@ describe('wizyty', () => {
     expect(within(free).getByText('Masz już 10 zaplanowanych wizyt — odwołaj którąś, żeby zarezerwować nową.')).toBeInTheDocument();
     const eleventh = () => within(within(free).getByText('Jedenasta').closest('li')!);
     expect(eleventh().getByRole('button', { name: 'Zarezerwuj' })).toBeDisabled();
+    await settled();
 
     // Serwer liczy po swojemu (np. rezerwacja z drugiego telefonu, której ta kopia jeszcze nie zna).
     conn.bookings.splice(0, 1);
