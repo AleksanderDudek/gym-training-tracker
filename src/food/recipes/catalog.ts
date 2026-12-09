@@ -5,9 +5,8 @@
 
 import { say } from '../../i18n';
 import type { IngredientId } from './ingredients';
-import { DIETITIAN_RECIPES } from './dietitians';
-import { IG_RECIPES } from './ig';
 import { isProteinForward, type Macros } from './macros';
+import { OWN_RECIPES } from './own';
 
 export type RecipeKind = 'gotowiec' | 'shake' | 'miska' | 'slone' | 'obiad' | 'mix';
 
@@ -37,12 +36,12 @@ export interface Recipe {
   /** How many people it feeds; 1 when absent. Home cooking is often for two or for the week. */
   servings?: number;
   /**
-   * The page a recipe was reworked from (title and https address); the card links it. Without
-   * `site` it is the open Wikibooks cookbook, and the card names its licence; with `site` it is a
-   * dietitian's page, named by its domain. `lang` marks a title that is not Polish, so a screen
-   * reader reads it in its own language.
+   * The Wikibooks cookbook page a Polish classic was reworked from (title and https address); the
+   * card links it with its CC BY-SA licence. Only classics carry it: the app's own recipes credit
+   * no one, and the meal planner reads it as „a Polish classic” (potatoes, not rice, beside it).
+   * `lang` marks a title that is not Polish, so a screen reader reads it in its own language.
    */
-  inspiredBy?: { title: string; url: string; lang?: string; site?: string };
+  inspiredBy?: { title: string; url: string; lang?: string };
 }
 
 export function servingsOf(recipe: Recipe): number {
@@ -2335,6 +2334,5 @@ export const RECIPES: Recipe[] = [
   },
   ...FROM_ONLINE_SHOPS,
   ...CLASSICS,
-  ...DIETITIAN_RECIPES,
-  ...IG_RECIPES,
+  ...OWN_RECIPES,
 ];
