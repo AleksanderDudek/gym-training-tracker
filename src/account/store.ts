@@ -6,7 +6,22 @@ import { useSyncExternalStore } from 'react';
  * logowania. Sesja (tokeny) leży osobno, pod kluczem biblioteki (`AUTH_STORAGE_KEY`).
  */
 
-export type Access = 'allowed' | 'blocked' | 'pending';
+/** `unpaid` — tryb subskrypcji włączony, a konto nie ma opłaconej subskrypcji Naffy. */
+export type Access = 'allowed' | 'blocked' | 'pending' | 'unpaid';
+
+/** Skąd dostęp: subskrypcja Naffy, dar administratora, rola administratora, wolny dostęp. */
+export type AccessSource = 'naffy' | 'naffy_stale' | 'gift' | 'admin' | 'open' | 'none';
+
+/** Subskrypcja i dar, jak je ostatnio podał serwer — do karty konta i ekranu „nieopłacone”. */
+export interface SubscriptionInfo {
+  source: AccessSource;
+  paidUntil: string | null;
+  plan: string | null;
+  cancelAtPeriodEnd: boolean;
+  giftUntil: string | null;
+  renewUrl: string | null;
+  paymentEmailRequested: string | null;
+}
 
 export interface AccountMemo {
   userId: string;
@@ -16,13 +31,35 @@ export interface AccountMemo {
   admin: boolean;
   /** Kiedy ostatnio serwer potwierdził dostęp (ms); 0 — nigdy. */
   checkedAt: number;
+  /** Brak — serwer sprzed subskrypcji albo dostęp jeszcze niesprawdzony. */
+  sub?: SubscriptionInfo | null;
 }
 
 export const ACCOUNT_KEY = 'gt-account';
 export const AUTH_STORAGE_KEY = 'gt-auth';
 const EVENT = 'gt-account';
 
-const ACCESS: readonly Access[] = ['allowed', 'blocked', 'pending'];
+const ACCESS: readonly Access[] = ['allowed', 'blocked', 'pending', 'unpaid'];
+const SOURCES: readonly AccessSource[] = ['naffy', 'naffy_stale', 'gift', 'admin', 'open', 'none'];
+const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+
+/** Odpowiedź serwera albo zapis z pamięci → informacja o subskrypcji (pole po polu). */
+export function cleanSub(v: unknown): SubscriptionInfo | null {
+  if (!v || typeof v !== 'object') return null;
+  const m = v as Record<string, unknown>;
+  const source = SOURCES.find((x) => x === m.source);
+  if (!source) return null;
+  const time = (t: unknown) => (typeof t === 'string' && Number.isFinite(Date.parse(t)) ? t : null);
+  return {
+    source,
+    paidUntil: time(m.paidUntil),
+    plan: str(m.plan),
+    cancelAtPeriodEnd: m.cancelAtPeriodEnd === true,
+    giftUntil: time(m.giftUntil),
+    renewUrl: typeof m.renewUrl === 'string' && m.renewUrl.startsWith('https://') ? m.renewUrl : null,
+    paymentEmailRequested: str(m.paymentEmailRequested),
+  };
+}
 
 function clean(v: unknown): AccountMemo | null {
   if (!v || typeof v !== 'object') return null;
@@ -34,6 +71,7 @@ function clean(v: unknown): AccountMemo | null {
     access: ACCESS.find((a) => a === m.access) ?? null,
     admin: m.admin === true,
     checkedAt: typeof m.checkedAt === 'number' && Number.isFinite(m.checkedAt) ? m.checkedAt : 0,
+    sub: cleanSub(m.sub),
   };
 }
 

@@ -214,8 +214,10 @@ describe('Użytkownicy i dostęp', () => {
     expect(within(filters).getAllByRole('button').map((b) => b.textContent)).toEqual([
       'Wszyscy (3)',
       'Z dostępem (2)',
+      'Bez subskrypcji (0)',
       'Zablokowani (1)',
       'Czekają (0)',
+      'Proszą o adres (0)',
     ]);
     const rows = screen.getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent('ola@example.com');
@@ -295,3 +297,105 @@ describe('Użytkownicy i dostęp', () => {
     expect(await screen.findByRole('button', { name: 'Wszyscy (3)' })).toBeInTheDocument();
   });
 });
+
+describe('Użytkownicy i dostęp — subskrypcja', () => {
+  const subOverview = (over: Record<string, unknown> = {}) =>
+    json({
+      users: [
+        {
+          ...USERS[0],
+          access: 'unpaid',
+          source: 'none',
+          paymentEmailRequested: 'mama@example.com',
+          paymentEmail: null,
+        },
+        { ...USERS[1], access: 'allowed', note: null, source: 'naffy', paidUntil: '2027-01-04T10:00:00Z', plan: 'month', cancelAtPeriodEnd: true },
+        USERS[2],
+      ],
+      total: 3,
+      counts: { all: 3, allowed: 2, blocked: 0, pending: 0, unpaid: 1, requests: 1, paying: 1 },
+      autoApprove: true,
+      subscription: { required: false, graceDays: 5, renewUrl: null, products: [] },
+      sync: {
+        alive: true,
+        lastAt: '2026-12-09T03:00:00Z',
+        lastOk: true,
+        lastError: null,
+        lastCompleteAt: '2026-12-09T03:00:00Z',
+        subscriptions: 4,
+        products: [
+          { id: 'p-full', name: 'Pełny pakiet', count: 3 },
+          { id: 'p-luz', name: 'Tylko Luz', count: 1 },
+        ],
+      },
+      ...over,
+    });
+
+  test('włączenie trybu: zaznacz produkt, zobacz, ilu straci dostęp, potwierdź', async () => {
+    reply.admin_users = () => subOverview();
+    reply.admin_subscription_impact = () => json({ wouldLose: 2 });
+    reply.admin_set_subscription = () => json({ required: true, graceDays: 5, renewUrl: 'https://naffy.io/x', products: ['p-full'] });
+    const user = userEvent.setup();
+    render(<UsersPage />);
+    expect(await screen.findByText(/Synchronizacja działa: ostatnia pełna/)).toBeInTheDocument();
+    expect(screen.getByText('Tryb subskrypcji: wyłączony — dostęp jak dotąd.')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: /Pełny pakiet/ }));
+    await user.click(screen.getByRole('button', { name: 'Włącz tryb subskrypcji' }));
+    expect(await screen.findByText('Dostęp straci 2 osoby (bez subskrypcji i bez daru). Włączyć?')).toBeInTheDocument();
+    expect(sent.find((x) => x.name === 'admin_subscription_impact')?.body).toEqual({ p_products: ['p-full'] });
+    await user.click(screen.getByRole('button', { name: 'Tak, włącz' }));
+    await waitFor(() =>
+      expect(sent.find((x) => x.name === 'admin_set_subscription')?.body).toEqual({
+        p_required: true,
+        p_grace_days: null,
+        p_renew_url: null,
+        p_products: ['p-full'],
+      }),
+    );
+  });
+
+  test('odmowa bazy ma własne zdanie; martwa synchronizacja — czerwony komunikat', async () => {
+    reply.admin_users = () => subOverview({ sync: { alive: false, lastCompleteAt: '2026-11-20T03:00:00Z', lastOk: false, lastError: 'naffy_unauthenticated', subscriptions: 4, products: [] } });
+    reply.admin_set_subscription = () => json({ code: 'P0001', message: 'bad_url' }, 400);
+    const user = userEvent.setup();
+    render(<UsersPage />);
+    expect(await screen.findByText(/Synchronizacja z Naffy nie działa — ostatnia udana pełna/)).toBeInTheDocument();
+    expect(screen.getByText('Ostatni błąd: naffy_unauthenticated')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Link „Odnów subskrypcję” (strona produktu w Naffy)'), 'http://naffy.io');
+    await user.click(screen.getByRole('button', { name: 'Zapisz ustawienia' }));
+    expect(await screen.findByText('Link musi być bezpieczny (https).')).toBeInTheDocument();
+  });
+
+  test('wiersz: subskrypcja i rezygnacja widoczne; prośba o adres płatności — zatwierdzenie; dar dostępu', async () => {
+    reply.admin_users = () => subOverview();
+    const user = userEvent.setup();
+    render(<UsersPage />);
+    const rows = await screen.findAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('bez subskrypcji');
+    expect(rows[1]).toHaveTextContent(/opłacona do .* · nie odnowi się/);
+    expect(rows[0]).toHaveTextContent('Prosi o adres płatności: mama@example.com');
+    await user.click(within(rows[0]!).getByRole('button', { name: 'Zatwierdź adres' }));
+    await waitFor(() =>
+      expect(sent.find((x) => x.name === 'admin_set_payment_email')?.body).toEqual({ p_user: 'u-1', p_email: 'mama@example.com' }),
+    );
+
+    await user.click(within(screen.getAllByRole('listitem')[0]!).getByRole('button', { name: 'Daruj dostęp' }));
+    const row = screen.getAllByRole('listitem')[0]!;
+    await user.type(within(row).getByLabelText('Notatka (np. tester, wspierający)'), 'tester');
+    await user.click(within(row).getByRole('button', { name: 'Daruj' }));
+    await waitFor(() => expect(sent.find((x) => x.name === 'admin_set_gift')?.body).toMatchObject({ p_user: 'u-1', p_note: 'tester' }));
+    const until = sent.find((x) => x.name === 'admin_set_gift')!.body.p_until as string;
+    expect(Date.parse(until) - Date.now()).toBeGreaterThan(29 * 86_400_000);
+  });
+
+  test('okres przejściowy: dar wszystkim obecnym bez subskrypcji, z liczbą osób', async () => {
+    reply.admin_users = () => subOverview();
+    reply.admin_gift_current = () => json(7);
+    const user = userEvent.setup();
+    render(<UsersPage />);
+    await user.click(await screen.findByRole('button', { name: 'Daruj' }));
+    expect(await screen.findByText('Darowano dostęp: 7.')).toBeInTheDocument();
+    expect(sent.find((x) => x.name === 'admin_gift_current')?.body).toMatchObject({ p_note: 'okres przejściowy' });
+  });
+});
+

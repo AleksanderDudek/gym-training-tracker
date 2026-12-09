@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { text } from '../i18n';
+import { LOCALE, text } from '../i18n';
 import { USERS_PATH } from '../routing';
 import { accountsOn, MIN_PASSWORD } from './config';
 import { changePassword, deleteAccount, signOut } from './session';
 import { useAccount } from './store';
+import type { SubscriptionInfo } from './store';
 import { AT, FAIL } from './text';
 import './account.css';
 
@@ -24,6 +25,11 @@ const T = text({
     admin: 'To konto administruje użytkownikami — najpierw trzeba odebrać mu tę rolę.',
     mfa: 'To konto ma logowanie dwuetapowe. Wyloguj się i zaloguj ponownie z kodem, potem usuń konto.',
     failed: 'Nie udało się. Sprawdź połączenie i spróbuj ponownie.',
+    subPaid: (plan: string, date: string) => `Subskrypcja ${plan}: opłacona do ${date}.`,
+    subEnds: 'Nie odnowi się — rezygnacja zgłoszona w Naffy.',
+    plans: { month: 'miesięczna', year: 'roczna' } as Record<string, string>,
+    gift: (date: string) => `Dostęp darowany do ${date}.`,
+    renew: 'Zarządzaj subskrypcją',
   },
   en: {
     title: 'Account',
@@ -41,8 +47,35 @@ const T = text({
     admin: 'This account manages users — that role has to be removed first.',
     mfa: 'This account uses two-step sign-in. Sign out, sign in again with the code, then delete the account.',
     failed: 'That didn’t work. Check your connection and try again.',
+    subPaid: (plan: string, date: string) => `Subscription${plan ? ` (${plan})` : ''}: paid until ${date}.`,
+    subEnds: 'It won’t renew — cancelled on Naffy.',
+    plans: { month: 'monthly', year: 'yearly' } as Record<string, string>,
+    gift: (date: string) => `Access granted until ${date}.`,
+    renew: 'Manage the subscription',
   },
 });
+
+const longDay = (iso: string) => new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
+
+/** Wiersz o subskrypcji albo darze — tylko gdy serwer coś o nich wie. */
+/** `checkedAt` — kiedy serwer to podał: subskrypcja wygasła ponad 30 dni przed tym nie jest już wiadomością. */
+function SubLine({ sub, checkedAt }: { sub: SubscriptionInfo; checkedAt: number }) {
+  if (sub.source === 'gift' && sub.giftUntil) return <p className="tight">{T.gift(longDay(sub.giftUntil))}</p>;
+  if (!sub.paidUntil || Date.parse(sub.paidUntil) < checkedAt - 30 * 86_400_000) return null;
+  return (
+    <p className="tight">
+      {T.subPaid(T.plans[sub.plan ?? ''] ?? '', longDay(sub.paidUntil))} {sub.cancelAtPeriodEnd ? T.subEnds : ''}
+      {sub.renewUrl && (
+        <>
+          {' '}
+          <a href={sub.renewUrl} target="_blank" rel="noopener noreferrer">
+            {T.renew}
+          </a>
+        </>
+      )}
+    </p>
+  );
+}
 
 /** Karta w Ustawieniach — tylko gdy konta są włączone i ktoś jest zalogowany. */
 export function AccountCard({ onToast }: { onToast: (m: string) => void }) {
@@ -73,6 +106,7 @@ export function AccountCard({ onToast }: { onToast: (m: string) => void }) {
       <p className="tight">
         {T.signedIn} <span className="ac-card-email">{memo.email}</span>
       </p>
+      {memo.sub && <SubLine sub={memo.sub} checkedAt={memo.checkedAt} />}
       <p className="tight">{T.note}</p>
 
       {mode === 'idle' && (
