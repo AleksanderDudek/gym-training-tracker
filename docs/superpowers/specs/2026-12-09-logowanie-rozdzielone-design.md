@@ -76,6 +76,10 @@ Mail (oba): sam sześciocyfrowy kod, ważny godzinę; nagłówek „GYM TRACKER�
 | 20 | **Znacznik zmiany hasła w `localStorage`, ważny tylko z zapisaną sesją.** | Telefon zamyka PWA w tle, gdy ktoś czyta maila — `sessionStorage` znikał i ktoś z sesją z kodu resetu wchodził do aplikacji bez nowego hasła. |
 | 21 | **Reset hasła na koncie z logowaniem dwuetapowym:** gdy Supabase odpowie `insufficient_aal`, ekran nowego hasła pokazuje pole kodu z aplikacji uwierzytelniającej i podnosi sesję (`mfa.challengeAndVerify`) przed zmianą hasła. | Kod z maila daje sesję pierwszego poziomu; bez tego konto z MFA nie mogło zmienić hasła i nie wiedziało dlaczego. |
 | 22 | **„Wyślij kod ponownie” odnawia godzinę kroku kodu**; `auth:config` maskuje też login poczty (`smtp_user`), nie tylko hasło. | Nowy kod jest ważny godzinę od wysłania — krok kodu nie może wygasnąć wcześniej. Login SMTP bywa kluczem API (Resend), więc nie trafia do terminala. |
+| 23 | **Sztab: stan `recovery` po kodzie do zmiany hasła** (znacznik `sz-recovery` w `localStorage`, przypisany do konta). Dopóki nie ma nowego hasła, każdy adres prowadzi do `/haslo/nowe`, także po zamknięciu karty; konto z MFA podaje kod z aplikacji na tym samym ekranie. „Anuluj i wyloguj” obok. Zapis hasła → dalej jak po zalogowaniu. `/haslo/nowe` bez takiej sesji → logowanie. | Sesja z kodu resetu jest pełną sesją: zamknięcie karty przed ustawieniem hasła otwierało panel ze starym hasłem (było tak też przy linkach). Aplikacja miała to już załatane (`gt-recovery`) — teraz oba panele działają tak samo. |
+| 24 | **Wylogowanie zapomina niedokończony kod z maila** (`gt-auth-pending`). | Po „Anuluj zmianę hasła” następna osoba na tym urządzeniu dostawała krok kodu z cudzym adresem. |
+| 25 | **Hasło zmienione, a serwer odrzuca sesję → zwykłe logowanie z powodem**, nie ekran nowego hasła bez sesji. | Ten ekran bez sesji nie mógł niczego zapisać; nowe hasło już działa, więc logowanie nim jest właściwym następnym krokiem. |
+| 26 | **„Ten adres ma już konto” zostaje** (uwaga z przeglądu: zdradza istnienie konta). | Decyzja 15: Supabase i tak zdradza to w odpowiedzi rejestracji; ukrycie na ekranie nie chroni, a psuje UX. |
 
 ## Wdrożenie (dla właściciela, w tej kolejności)
 
@@ -100,7 +104,9 @@ Mail (oba): sam sześciocyfrowy kod, ważny godzinę; nagłówek „GYM TRACKER�
   po wejściu, podwójne wywołanie cofa raz; reset na koncie z MFA (zły i dobry kod TOTP); ponowne
   wysłanie kodu odnawia krok; wcześniejsze testy bramki i subskrypcji bez zmian.
 - Sztab (Vitest, atrapa `sb`): rejestracja specjalisty ze znacznikiem i kodem → pierwsze kroki; krok
-  kodu po przeładowaniu; logowanie bez linku mailem, niepotwierdzony → kod; reset kodem → nowe hasło;
+  kodu po przeładowaniu; logowanie bez linku mailem, niepotwierdzony → kod; reset kodem → nowe hasło →
+  pierwsze kroki; kod resetu i zamknięta karta → znów nowe hasło, „Anuluj i wyloguj”; `/haslo/nowe` bez
+  sesji → logowanie;
   konto z aplikacji → `/konto-aplikacji` → świadomie pierwsze kroki; konto bez znacznika → jak dotąd.
 - Ustawienia produkcji (`auth-config.test.ts`): długość i ważność kodu = ekrany, szablony z kodem i bez
   linków, tematy, poczta tylko w komplecie, hasło poczty nigdy w tabeli.
@@ -110,7 +116,8 @@ Mail (oba): sam sześciocyfrowy kod, ważny godzinę; nagłówek „GYM TRACKER�
   w aplikacji z kodem z Mailpit i powrotem do `#/przepisy`, krok kodu po „zamknięciu” aplikacji,
   logowanie linkiem z ekranu rejestracji, potem „wstecz” nie wraca na ekran konta, „dalej” zostaje
   w `#/przepisy`; rejestracja specjalisty kodem → `/start`; konto z aplikacji w Sztabie →
-  `/konto-aplikacji`; reset hasła w Sztabie kodem. Bez błędów w konsoli.
+  `/konto-aplikacji`; reset hasła w Sztabie kodem, z zamknięciem karty przed nowym hasłem (nowa karta na
+  `/podopieczni` → `/haslo/nowe`), potem logowanie nowym hasłem. Bez błędów w konsoli.
 
 ## Poza zakresem
 

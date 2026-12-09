@@ -6,6 +6,7 @@ import type { AuthFail } from './client';
 import { clearPending, defaultAuthRoute, goAuth, readPending, rememberReturn, savePending, useAuthRoute } from './routes';
 import type { AuthRoute } from './routes';
 import { forgotPassword, resendCode, setNewPassword, signIn, signOut, signUp, verifyCode } from './session';
+import { recoveryPending } from './store';
 import { AT, FAIL } from './text';
 import { AuthLink, CodeField, digits, EMAIL, EmailField, ExpertNote, Frame, PasswordField, Problem, ResendButton, SwitchLink } from './ui';
 
@@ -52,7 +53,7 @@ export function AuthScreens({
   };
   const shown = infoFor === route ? info : null;
 
-  if (recovering) return <NewPasswordScreen notice={info} needTotp={needTotp} onDone={onRecovered} />;
+  if (recovering) return <NewPasswordScreen notice={info} needTotp={needTotp} say={say} onDone={onRecovered} />;
   if (!route) return null;
   const shared = { email, setEmail, info: shown, say };
   switch (route) {
@@ -296,11 +297,12 @@ function ResetScreen({ info, say, onRecovering }: Shared & { onRecovering: (mfa:
       const r = await verifyCode(to, code, 'recovery');
       if (r !== 'ok') return f.fail(r);
       const s = await setNewPassword(password);
+      if (s === 'ok') return;
       // Kod już zużyty: z tej sesji można tylko ustawić hasło — bramka pokaże krok „nowe hasło”.
-      if (s !== 'ok') {
+      if (recoveryPending()) {
         say(FAIL[s], null);
         onRecovering(s === 'mfa');
-      }
+      } else afterLostSession(s, say);
     });
   });
   return (
@@ -338,10 +340,29 @@ function ResetScreen({ info, say, onRecovering }: Shared & { onRecovering: (mfa:
 }
 
 /**
+ * Sesji z kodu już nie ma (hasło zmienione, a serwer odrzucił sesję; sesja wygasła): ekran nowego
+ * hasła nic by nie zdziałał — zwykłe logowanie, z powodem.
+ */
+function afterLostSession(fail: AuthFail, say: Shared['say']): void {
+  say(FAIL[fail], 'logowanie');
+  goAuth('logowanie', { replace: true });
+}
+
+/**
  * Kod do zmiany hasła przyjęty, hasła jeszcze nie ma (przeładowanie, słabe hasło): tylko nowe
  * hasło albo wyjście — bez tego kod z maila wpuszczałby do aplikacji bez ustawienia hasła.
  */
-function NewPasswordScreen({ notice, needTotp, onDone }: { notice: string | null; needTotp: boolean; onDone: () => void }) {
+function NewPasswordScreen({
+  notice,
+  needTotp,
+  say,
+  onDone,
+}: {
+  notice: string | null;
+  needTotp: boolean;
+  say: Shared['say'];
+  onDone: () => void;
+}) {
   const [password, setPassword] = useState('');
   // Konto z logowaniem dwuetapowym: drugi kod, z aplikacji uwierzytelniającej (serwer odpowiada `mfa`).
   const [totp, setTotp] = useState<string | null>(needTotp ? '' : null);
@@ -356,6 +377,10 @@ function NewPasswordScreen({ notice, needTotp, onDone }: { notice: string | null
           void f.run(async () => {
             const r = await setNewPassword(password, totp ?? undefined);
             if (r === 'ok') return onDone();
+            if (!recoveryPending()) {
+              afterLostSession(r, say);
+              return onDone();
+            }
             if (r === 'mfa') setTotp((c) => c ?? '');
             f.fail(r);
           });

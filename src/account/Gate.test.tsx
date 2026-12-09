@@ -448,6 +448,30 @@ describe('bramka', () => {
     await user.click(screen.getByRole('button', { name: 'Anuluj zmianę hasła' }));
     expect(await screen.findByRole('heading', { name: 'Zaloguj się' })).toBeInTheDocument();
     expect(localStorage.getItem(ACCOUNT_KEY)).toBeNull();
+    // Następna osoba na tym urządzeniu nie dostaje kroku kodu z cudzym adresem.
+    expect(localStorage.getItem('gt-auth-pending')).toBeNull();
+  });
+
+  test('hasło zmienione, ale serwer odrzuca sesję — zwykłe logowanie z powodem, nie martwy ekran nowego hasła', async () => {
+    fake.verifyOtp.mockImplementation(async () => {
+      signedIn();
+      localStorage.setItem(AUTH_STORAGE_KEY, '{}');
+      return { data: { session: fake.session }, error: null };
+    });
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/#/haslo');
+    render(app());
+    await user.type(await screen.findByLabelText('E-mail'), 'ola@example.com');
+    await user.click(screen.getByRole('button', { name: 'Wyślij kod' }));
+    await user.type(await screen.findByLabelText('Kod z maila'), '654321');
+    await user.type(screen.getByLabelText('Nowe hasło'), 'nowe hasło na lata');
+    access = 401;
+    await user.click(screen.getByRole('button', { name: 'Ustaw hasło' }));
+    expect(fake.updateUser).toHaveBeenCalledWith({ password: 'nowe hasło na lata' });
+    expect(await screen.findByRole('heading', { name: 'Zaloguj się' })).toBeInTheDocument();
+    expect(screen.getByText('Coś poszło nie tak. Spróbuj ponownie za chwilę.')).toBeInTheDocument();
+    expect(screen.queryByText('Kod przyjęty. Zostało nowe hasło.')).toBeNull();
+    expect(localStorage.getItem(AUTH_STORAGE_KEY)).toBeNull();
   });
 
   test('wyjście z ekranów konta wywołane dwa razy (StrictMode) cofa historię tylko raz', async () => {

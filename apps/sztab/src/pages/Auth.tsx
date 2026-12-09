@@ -8,7 +8,7 @@ import { navigate } from '../lib/router';
 import { sb } from '../lib/sb';
 import { verifyCode } from '../lib/mfaApi';
 import type { CodeResult } from '../lib/mfaApi';
-import { useSession } from '../session';
+import { endRecovery, useSession } from '../session';
 
 /**
  * Logowanie i rejestracja **specjalisty** (trener, dietetyk, fizjoterapeuta, lekarz). Użytkownicy
@@ -58,6 +58,7 @@ const T = text({
     resetCodeLead: (e: string) => `Jeśli konto ${e} istnieje, przyszedł na nie sześciocyfrowy kod. Wpisz go, a potem ustaw nowe hasło.`,
     newTitle: 'Nowe hasło',
     newSave: 'Zapisz nowe hasło',
+    newCancel: 'Anuluj i wyloguj',
     back: 'Wróć do logowania',
     errBad: 'Nieprawidłowy e-mail lub hasło.',
     errConfirm: 'Adres nie jest jeszcze potwierdzony. Wysłaliśmy nowy kod — wpisz go tutaj.',
@@ -120,6 +121,7 @@ const T = text({
     resetCodeLead: (e: string) => `If an account ${e} exists, a six-digit code is on its way. Enter it, then set a new password.`,
     newTitle: 'New password',
     newSave: 'Save new password',
+    newCancel: 'Cancel and sign out',
     back: 'Back to sign in',
     errBad: 'Wrong email or password.',
     errConfirm: 'This address is not confirmed yet. We sent a new code — enter it here.',
@@ -552,7 +554,9 @@ export function ResetRequest() {
   );
 }
 
+/** Po kodzie z maila: nowe hasło albo wylogowanie — panel otwiera się dopiero z nowym hasłem (`session.tsx`, `recovery`). */
 export function NewPassword() {
+  const { refresh } = useSession();
   const [password, setPassword] = useState('');
   const [code, setCode] = useState<string | null>(null);
   const f = useForm();
@@ -566,7 +570,9 @@ export function NewPassword() {
     const { error } = await sb.auth.updateUser({ password });
     if (error?.code === 'insufficient_aal') return setCode((c) => c ?? '');
     if (error) return f.setErr(explain(error));
-    navigate('/podopieczni', { replace: true });
+    endRecovery();
+    // Dalej jak po zalogowaniu: panel, pierwsze kroki albo sejf (`App.tsx`).
+    await refresh();
   });
   return (
     <Frame title={T.newTitle}>
@@ -584,6 +590,7 @@ export function NewPassword() {
           {T.newSave}
         </button>
       </form>
+      <SignOutLink label={T.newCancel} />
     </Frame>
   );
 }

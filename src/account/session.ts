@@ -232,8 +232,12 @@ export async function changePassword(email: string, current: string, next: strin
   return error ? authFail(error) : 'ok';
 }
 
-/** Wylogowanie z tego urządzenia. Dane aplikacji zostają; inne urządzenia — bez zmian. */
+/**
+ * Wylogowanie z tego urządzenia. Dane aplikacji zostają; inne urządzenia — bez zmian. Niedokończony
+ * kod z maila też znika — następna osoba na tym urządzeniu nie dostanie kroku kodu z cudzym adresem.
+ */
 export async function signOut(): Promise<void> {
+  clearPending();
   await forget(await client());
 }
 
