@@ -18,5 +18,8 @@ export default defineConfig({
     setupFiles: ['test/setup.ts'],
     // Testy bazy biegną tylko z lokalnym Supabase (`npm run test:db`).
     exclude: [...configDefaults.exclude, ...(process.env.SZTAB_DB_TESTS ? [] : ['test/db/**'])],
+    // Jedna baza dla wszystkich plików, a ustawienia aplikacji (zatwierdzanie, tryb subskrypcji)
+    // są globalne: pliki bazy po kolei, żeby przełącznik w jednym nie zmieniał wyników drugiego.
+    fileParallelism: !process.env.SZTAB_DB_TESTS,
   },
 });
