@@ -45,11 +45,6 @@ const T = text({
         Na motywach przepisu {recipe} z Książki kucharskiej w Wikibooks (licencja {license}).
       </>
     ),
-    siteSource: (recipe: ReactNode, site: string): ReactNode => (
-      <>
-        Na motywach przepisu {recipe} ze strony {site}.
-      </>
-    ),
     licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/deed.pl',
   },
   en: {
@@ -79,11 +74,6 @@ const T = text({
     source: (recipe: ReactNode, license: ReactNode): ReactNode => (
       <>
         Based on the recipe {recipe} from the Polish Wikibooks cookbook (licence: {license}).
-      </>
-    ),
-    siteSource: (recipe: ReactNode, site: string): ReactNode => (
-      <>
-        Based on the recipe {recipe} on {site}.
       </>
     ),
     licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/deed.en',
@@ -116,10 +106,7 @@ const MAX_BASKET_CHIPS = 8;
 /** Licencja Książki kucharskiej w Wikibooks, z której pochodzą pomysły klasyków. */
 const CC_BY_SA = T.licenseUrl;
 
-/**
- * Skąd przepis: strona w Wikibooks z jej licencją albo strona dietetyka nazwana domeną. Strony
- * dietetyków nie są na wolnej licencji — z nich jest tylko pomysł na danie, więc i licencji nie ma.
- */
+/** Skąd klasyk: strona w Wikibooks z jej licencją. Własne przepisy aplikacji nie podają źródła. */
 function RecipeSource({ source }: { source: NonNullable<Recipe['inspiredBy']> }) {
   const page = (
     <a href={source.url} target="_blank" rel="noopener noreferrer">
@@ -131,14 +118,12 @@ function RecipeSource({ source }: { source: NonNullable<Recipe['inspiredBy']> })
   );
   return (
     <p className="fd-rec-source">
-      {source.site
-        ? T.siteSource(page, source.site)
-        : T.source(
-            page,
-            <a href={CC_BY_SA} target="_blank" rel="noopener noreferrer">
-              CC BY-SA 4.0<span className="sr-only">{COMMON.newTab}</span>
-            </a>,
-          )}
+      {T.source(
+        page,
+        <a href={CC_BY_SA} target="_blank" rel="noopener noreferrer">
+          CC BY-SA 4.0<span className="sr-only">{COMMON.newTab}</span>
+        </a>,
+      )}
     </p>
   );
 }
