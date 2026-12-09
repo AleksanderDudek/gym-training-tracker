@@ -100,6 +100,7 @@ const T = text({
     giftUntil: (d: string) => `dar do ${d}`,
     payEmail: (e: string) => `płaci z ${e}`,
     asks: (e: string) => `Prosi o adres płatności: ${e}`,
+    taken: 'Ten adres ma już inne konto (jako logowanie albo adres płatności). Jedna subskrypcja — jedno konto.',
     approveEmail: 'Zatwierdź adres',
     rejectEmail: 'Odrzuć',
     gift: 'Daruj dostęp',
@@ -193,6 +194,7 @@ const T = text({
     giftUntil: (d: string) => `gift until ${d}`,
     payEmail: (e: string) => `pays from ${e}`,
     asks: (e: string) => `Asks for a payment address: ${e}`,
+    taken: 'Another account already has this address (as its login or payment address). One subscription, one account.',
     approveEmail: 'Approve address',
     rejectEmail: 'Reject',
     gift: 'Grant access',
@@ -687,7 +689,7 @@ export default function UsersPage() {
       return true;
     } catch (e) {
       // Odmowę z własnym zdaniem pokazał już ten, kto ją dostał (panel subskrypcji).
-      if (!(e instanceof Error && 'handled' in e)) setMsg(isRpcError(e, 'offline') ? T.offline : T.failed);
+      if (!(e instanceof Error && 'handled' in e)) setMsg(isRpcError(e, 'offline') ? T.offline : isRpcError(e, 'taken') ? T.taken : T.failed);
       return false;
     }
   }, []);

@@ -31,11 +31,14 @@ Naffy ──(synchronizacja: co 24 h + na żądanie)──► private.naffy_subs
                                                      │
 aplikacja ─► app_account() ─► liczy dostęp:          ▼
    1. administrator zablokował             → blocked
-   2. dostęp darowany (gift_until > now)   → allowed (source: gift)
-   3. tryb subskrypcji wyłączony           → jak dziś (allowed / pending)
-   4. subskrypcja opłacona do D, D + 5 dni > now → allowed (source: naffy, paidUntil: D)
-   5. synchronizacja martwa > 7 dni         → allowed (nie odbieramy na ślepo)
-   6. inaczej                              → unpaid
+   2. administrator                        → allowed (source: admin)
+   3. dostęp darowany (gift_until > now)   → allowed (source: gift)
+   4. czeka na zatwierdzenie (pending)     → pending (płatność nie omija administratora)
+   5. tryb subskrypcji wyłączony           → jak dziś (allowed)
+   6. subskrypcja opłacona do D, D + 5 dni > now → allowed (source: naffy, paidUntil: D)
+   7. D + 5 dni > ostatnia udana pełna synchronizacja → allowed (source: naffy_stale):
+      płacił, gdy ostatnio wiedzieliśmy, odnowienia od tamtej pory nie widać
+   8. inaczej                              → unpaid
 ```
 
 Ekran **„Subskrypcja nieaktywna”** (stan `unpaid`), na wzór „Dostęp wstrzymany”, zawiera:
@@ -55,9 +58,9 @@ dostępu darowanego „Dostęp darowany do …”.
 | # | Decyzja | Dlaczego |
 | --- | --- | --- |
 | 1 | **Dopasowanie po adresie konta** (`auth.users.email`, już potwierdzonym kodem) porównanym jako `lower(trim())`. Bez sklejania kropek i `+` w Gmailu. | Potwierdzenie przy rejestracji rozwiązuje kradzież cudzego adresu. Normalizacja Gmaila zgadywałaby za użytkownika. Jeśli adresy się różnią, służy do tego decyzja 2. |
-| 2 | **„Płaciłem z innego adresu”**. W wersji 1 to formularz: użytkownik wpisuje adres z płatności, a prośba trafia do panelu administratora, który ją zatwierdza. Zatwierdzenie zapisuje `app_members.payment_email`. W wersji 2 adres potwierdza się kodem wysłanym przez Edge Function. | Wysłanie kodu na drugi adres wymaga własnej funkcji pocztowej. Przy dziesiątkach subskrybentów ręczne zatwierdzanie jest tańsze i bezpieczne, bo administrator widzi, czy taki adres płaci. |
+| 2 | **„Płaciłem z innego adresu”** (jeden adres płatności — jedno konto: `admin_set_payment_email` odmawia `taken`). W wersji 1 to formularz: użytkownik wpisuje adres z płatności, a prośba trafia do panelu administratora, który ją zatwierdza. Zatwierdzenie zapisuje `app_members.payment_email`. W wersji 2 adres potwierdza się kodem wysłanym przez Edge Function. | Wysłanie kodu na drugi adres wymaga własnej funkcji pocztowej. Przy dziesiątkach subskrybentów ręczne zatwierdzanie jest tańsze i bezpieczne, bo administrator widzi, czy taki adres płaci. |
 | 3 | **Okres + 5 dni zapasu.** Dostęp trwa do `paid_until + 5 dni`. Rezygnacja nie odcina dostępu od razu, tylko po upływie opłaconego okresu. | Synchronizacja co 24 h i odnowienie, które Naffy może zaksięgować później, nie mogą zablokować płacącego. |
-| 4 | **Martwa synchronizacja niczego nie odbiera.** Gdy ostatnia udana synchronizacja jest starsza niż 7 dni, stan `unpaid` nie zapada. Panel administratora pokazuje wtedy czerwony baner „Synchronizacja z Naffy nie działa od …”. | Wygasła sesja albo zmiana API Naffy odcięłaby po cichu wszystkich płacących naraz. To najgorszy możliwy błąd tej funkcji. |
+| 4 | **Synchronizacja, która stanęła, niczego nie odbiera.** Kto płacił w chwili ostatniej udanej pełnej synchronizacji, zachowuje dostęp, póki nie przyjdzie nowsza (reguła nie czeka na „7 dni bez synchronizacji” — zapas 5 dni jest krótszy; poprawione po przeglądzie). Po 7 dniach bez udanej Panel administratora pokazuje wtedy czerwony baner „Synchronizacja z Naffy nie działa od …”. | Wygasła sesja albo zmiana API Naffy odcięłaby po cichu wszystkich płacących naraz. To najgorszy możliwy błąd tej funkcji. |
 | 5 | **Tryb subskrypcji to przełącznik** (`app_settings.require_subscription`, domyślnie `false`). | Kod może wejść na `main` przed pierwszą udaną synchronizacją. Przełączasz go dopiero wtedy, gdy panel pokazuje poprawną listę subskrybentów. |
 | 6 | **Dostęp darowany** (`app_members.gift_until`, z notatką) ustawia administrator: dla siebie, testerów, wspierających, recenzentów i na okres przejściowy. | Dziś każdy zarejestrowany ma dostęp. Włączenie trybu subskrypcji bez darowania odetnie obecnych użytkowników bez ostrzeżenia. |
 | 7 | **Blokada administratora wygrywa ze wszystkim**, także z opłaconą subskrypcją. | Nadużycie albo zwrot pieniędzy, którego Naffy nie odnotował jako rezygnacji. |

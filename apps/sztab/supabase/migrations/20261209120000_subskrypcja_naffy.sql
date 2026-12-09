@@ -8,10 +8,11 @@
 --     zatwierdzonym przez administratora (`app_members.payment_email`), porównywanym jako
 --     `lower(btrim())`.
 --   * Kolejność decyzji (`private.app_access_of`): blokada administratora > administrator > dostęp
---     darowany > [tryb subskrypcji wyłączony: jak dotąd] > subskrypcja opłacona do `period_end`
---     + `grace_days` > martwa synchronizacja dla znanego subskrybenta > `unpaid`.
---   * Martwa synchronizacja (brak udanej pełnej od 7 dni) nie odbiera dostępu nikomu, kto płacił
---     w chwili ostatniej udanej — wygasła sesja Naffy nie może odciąć wszystkich płacących.
+--     darowany > czeka na zatwierdzenie > [tryb subskrypcji wyłączony: jak dotąd] > subskrypcja
+--     opłacona do `period_end` + `grace_days` > opłacona w chwili ostatniej udanej pełnej
+--     synchronizacji > `unpaid`.
+--   * Synchronizacja, która stanęła, nie odbiera dostępu nikomu, kto płacił w chwili ostatniej
+--     udanej — wygasła sesja Naffy nie może odciąć płacących, którzy odnowili w międzyczasie.
 --   * Tryb subskrypcji włącza administrator; funkcja odmawia bez produktów i bez udanej synchronizacji.
 
 -- ── Tabele i kolumny ──────────────────────────────────────────────────────────────────
@@ -127,14 +128,19 @@ begin
     acc := 'allowed'; src := 'admin';
   elsif m.gift_until is not null and m.gift_until > now() then
     acc := 'allowed'; src := 'gift';
+  elsif base = 'pending' then
+    -- Ręczne zatwierdzanie: płatność nie omija decyzji administratora (dar — tak, to jego decyzja).
+    acc := 'pending'; src := 'none';
   elsif not cfg.require_subscription then
     acc := base; src := 'open';
   elsif s.period_end is not null and s.period_end + make_interval(days => cfg.grace_days) > now() then
     acc := 'allowed'; src := 'naffy';
-  elsif s.period_end is not null and not private.naffy_sync_alive()
+  elsif s.period_end is not null
     and s.period_end + make_interval(days => cfg.grace_days) > coalesce(
       (select max(r.at) from private.naffy_sync_runs r where r.ok and r.complete), '-infinity'::timestamptz) then
-    -- Płacił, kiedy ostatnio wiedzieliśmy: bez działającej synchronizacji nie odbieramy.
+    -- Płacił przy ostatniej udanej pełnej synchronizacji: odnowienia od tamtej chwili jeszcze nie
+    -- widzimy, więc nie odbieramy. Przy zdrowej synchronizacji to najwyżej doba ponad zapas; przy
+    -- martwej chroni każdego, kto wtedy płacił, niezależnie od tego, czy „żywa” jeszcze 7 dni.
     acc := 'allowed'; src := 'naffy_stale';
   else
     acc := 'unpaid'; src := 'none';
@@ -293,14 +299,19 @@ begin
       (r ->> 'startedAt')::timestamptz as started_at
     from json_array_elements(p_rows) r
   ),
+  -- Ta sama subskrypcja dwa razy (stronicowanie po offsecie, gdy lista się przesunęła) — ostatnia wygrywa.
+  unique_ as (
+    select distinct on (naffy_id) * from (select row_number() over () as ord, i.* from incoming i) x
+     where naffy_id is not null and email_norm is not null
+     order by naffy_id, ord desc
+  ),
   up as (
     insert into private.naffy_subscriptions as s (
       naffy_id, email_norm, product_id, product_name, status, plan, period_end,
       cancel_at_period_end, cancelled_at, started_at, last_seen_at, missing_since, updated_at)
     select naffy_id, email_norm, product_id, product_name, status, plan, period_end,
            cancel_at_period_end, cancelled_at, started_at, now(), null, now()
-      from incoming
-     where naffy_id is not null and email_norm is not null
+      from unique_
     on conflict (naffy_id) do update set
       email_norm = excluded.email_norm,
       product_id = excluded.product_id,
@@ -535,6 +546,12 @@ begin
   end if;
   if clean is not null and (char_length(clean) > 320 or clean !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$') then
     raise exception 'bad_email' using errcode = 'P0001';
+  end if;
+  -- Jeden adres płatności — jedno konto: inaczej jedna subskrypcja otwierałaby dwa konta.
+  if clean is not null and (
+       exists (select 1 from auth.users u where u.id <> p_user and private.norm_email(u.email::text) = clean)
+    or exists (select 1 from private.app_members o where o.user_id <> p_user and o.payment_email = clean)) then
+    raise exception 'taken' using errcode = 'P0001';
   end if;
   insert into private.app_members as m (user_id, access, payment_email)
   values (p_user, private.app_default_access(), clean)

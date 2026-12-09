@@ -82,7 +82,8 @@ export function toRow(v: unknown): SyncRow | null {
 }
 
 export interface Page {
-  total: number;
+  /** `null` — Naffy nie podał liczby wszystkich (wtedy kończy dopiero pusta strona). */
+  total: number | null;
   rows: unknown[];
 }
 
@@ -109,24 +110,42 @@ export function readPage(status: number, body: string): Page {
   }
   const f = json.data?.findSubscriptions;
   if (!f || !Array.isArray(f.subscriptions)) throw new Error('naffy_bad_reply: no findSubscriptions');
-  const total = typeof f.pagination?.total === 'number' ? f.pagination.total : f.subscriptions.length;
+  const total = typeof f.pagination?.total === 'number' ? f.pagination.total : null;
   return { total, rows: f.subscriptions };
 }
 
 export type Fetcher = (variables: Record<string, unknown>) => Promise<Page>;
 
-/** Wszystkie strony subskrypcji sklepu (albo jednego wyszukiwania). Błąd strony — błąd całości. */
+/**
+ * Wszystkie strony subskrypcji sklepu (albo jednego wyszukiwania). Błąd strony — błąd całości.
+ *
+ * Koniec to pusta strona albo offset za liczbą wszystkich — nigdy „strona krótsza niż prosiliśmy”:
+ * gdyby Naffy przycinał `limit` (np. do 50), pierwsza strona wyglądałaby na ostatnią, a połowa
+ * sklepu poszłaby do bazy jako pełna lista. Na końcu liczba pobranych musi się zgadzać z liczbą
+ * wszystkich; ta sama subskrypcja dwa razy (lista przesunęła się między stronami) liczy się raz.
+ */
 export async function fetchAll(get: Fetcher, filter: Record<string, unknown> = {}): Promise<SyncRow[]> {
-  const out: SyncRow[] = [];
+  const byId = new Map<string, SyncRow>();
+  const seenRaw = new Set<string>();
+  let fetched = 0;
+  let total: number | null = null;
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const { total, rows } = await get({ paginate: { limit: PAGE, offset: page * PAGE }, filter });
-    for (const r of rows) {
-      const row = toRow(r);
-      if (row) out.push(row);
+    const offset = fetched;
+    const r = await get({ paginate: { limit: PAGE, offset }, filter });
+    total = r.total ?? total;
+    if (r.rows.length === 0) break;
+    fetched += r.rows.length;
+    for (const raw of r.rows) {
+      const id = raw && typeof raw === 'object' ? (raw as { id?: unknown }).id : null;
+      if (typeof id === 'string') seenRaw.add(id);
+      const row = toRow(raw);
+      if (row) byId.set(row.naffyId, row);
     }
-    if (rows.length < PAGE || (page + 1) * PAGE >= total) return out;
+    if (total !== null && fetched >= total) break;
+    if (page === MAX_PAGES - 1) throw new Error('naffy_too_many_pages');
   }
-  throw new Error('naffy_too_many_pages');
+  if (total !== null && seenRaw.size < total) throw new Error(`naffy_incomplete: ${seenRaw.size} z ${total}`);
+  return [...byId.values()];
 }
 
 /**

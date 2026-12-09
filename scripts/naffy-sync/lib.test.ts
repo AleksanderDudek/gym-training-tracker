@@ -54,6 +54,10 @@ describe('readPage', () => {
     expect(() => readPage(200, JSON.stringify({ data: {} }))).toThrow(/naffy_bad_reply/);
   });
 
+  it('bez liczby wszystkich — total null, nie długość strony', () => {
+    expect(readPage(200, JSON.stringify({ data: { findSubscriptions: { subscriptions: [recorded] } } })).total).toBeNull();
+  });
+
   it('strona z liczbą wszystkich', () => {
     expect(readPage(200, JSON.stringify({ data: { findSubscriptions: { pagination: { total: 1 }, subscriptions: [recorded] } } }))).toEqual({
       total: 1,
@@ -86,8 +90,41 @@ describe('fetchAll', () => {
     await expect(fetchAll(get)).rejects.toThrow('boom');
   });
 
+  it('Naffy przycina limit do 50 — dalej stronicujemy po offsecie, nie kończymy na krótkiej stronie', async () => {
+    const all = many(130);
+    const offsets: number[] = [];
+    const get: Fetcher = async (v) => {
+      const off = (v.paginate as { offset: number }).offset;
+      offsets.push(off);
+      return { total: all.length, rows: all.slice(off, off + 50) };
+    };
+    expect(await fetchAll(get)).toHaveLength(130);
+    expect(offsets).toEqual([0, 50, 100]);
+  });
+
+  it('bez liczby wszystkich kończy pusta strona; pobrane mniej niż „wszystkich” to błąd, nie pełna lista', async () => {
+    const all = many(120);
+    const noTotal: Fetcher = async (v) => {
+      const off = (v.paginate as { offset: number }).offset;
+      return { total: null, rows: all.slice(off, off + PAGE) };
+    };
+    expect(await fetchAll(noTotal)).toHaveLength(120);
+    const lying: Fetcher = async (v) => ({ total: 500, rows: (v.paginate as { offset: number }).offset === 0 ? many(PAGE) : [] });
+    await expect(fetchAll(lying)).rejects.toThrow('naffy_incomplete');
+  });
+
+  it('ta sama subskrypcja na dwóch stronach liczy się raz', async () => {
+    const all = many(PAGE + 1);
+    const get: Fetcher = async (v) => {
+      const off = (v.paginate as { offset: number }).offset;
+      // Druga strona zaczyna się od powtórzonego ostatniego rekordu pierwszej (lista się przesunęła).
+      return off === 0 ? { total: PAGE + 1, rows: all.slice(0, PAGE) } : { total: PAGE + 1, rows: [all[PAGE - 1], all[PAGE]] };
+    };
+    expect(await fetchAll(get)).toHaveLength(PAGE + 1);
+  });
+
   it('odpowiedź, która się nie kończy, zatrzymuje bezpiecznik', async () => {
-    const get: Fetcher = async () => ({ total: Number.MAX_SAFE_INTEGER, rows: many(PAGE) });
+    const get: Fetcher = async () => ({ total: null, rows: many(PAGE) });
     await expect(fetchAll(get)).rejects.toThrow('naffy_too_many_pages');
   });
 });

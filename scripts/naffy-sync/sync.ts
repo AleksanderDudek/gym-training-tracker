@@ -68,6 +68,8 @@ function naffy(api: string, cookie: string): Fetcher {
   return async (variables) => {
     const res = await fetch(api, {
       method: 'POST',
+      // Zawieszone połączenie nie może trzymać procesu: launchd nie uruchomi następnego, póki ten żyje.
+      signal: AbortSignal.timeout(30_000),
       headers: { 'content-type': 'application/json', cookie, origin: 'https://dash.naffy.io', referer: 'https://dash.naffy.io/' },
       body: JSON.stringify({ query: SUBSCRIPTIONS_QUERY, variables }),
     });
@@ -78,6 +80,7 @@ function naffy(api: string, cookie: string): Fetcher {
 async function rpc(url: string, key: string, name: string, body: Record<string, unknown>): Promise<unknown> {
   const res = await fetch(`${url}/rest/v1/rpc/${name}`, {
     method: 'POST',
+    signal: AbortSignal.timeout(30_000),
     headers: { 'content-type': 'application/json', apikey: key, authorization: `Bearer ${key}` },
     body: JSON.stringify(body),
   });
@@ -113,6 +116,8 @@ async function main(): Promise<number> {
     }
 
     const rows = await fetchAll(get);
+    // Sklep z subskrypcjami nagle bez żadnej: raczej zła odpowiedź niż prawda — nie zapisujemy jako pełnej.
+    if (rows.length === 0) throw new Error('naffy_empty_list');
     const s = summarize(rows);
     log(`Naffy: ${s.total} subskrypcji.`);
     for (const p of s.products) log(`  ${p.id ?? '(bez produktu)'}  ${p.name ?? ''}  wszystkie: ${p.count}, opłacone dziś: ${p.active}`);
@@ -135,5 +140,11 @@ async function main(): Promise<number> {
     return 1;
   }
 }
+
+// Bezpiecznik całego przebiegu: cokolwiek zawiśnie, proces kończy się po 10 minutach.
+setTimeout(() => {
+  log('Przekroczony czas przebiegu (10 min).');
+  process.exit(1);
+}, 10 * 60_000).unref();
 
 main().then((code) => process.exit(code));

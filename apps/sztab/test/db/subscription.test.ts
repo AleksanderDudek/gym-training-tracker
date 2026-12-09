@@ -89,6 +89,13 @@ describe('naffy_sync_apply', () => {
     expect(sql(`select missing_since is null from private.naffy_subscriptions where naffy_id = '${a.naffyId}'`)).toBe('t');
   });
 
+  it('ta sama subskrypcja dwa razy w jednej paczce — zapis przechodzi, wygrywa ostatnia', async () => {
+    const a = sub('dup@example.test', 10);
+    const later = { ...a, periodEnd: iso(40) };
+    expect(await apply([a, later])).toMatchObject({ ok: true, rows: 1 });
+    expect(sql(`select period_end > now() + interval '30 days' from private.naffy_subscriptions where naffy_id = '${a.naffyId}'`)).toBe('t');
+  });
+
   it('nieudana synchronizacja zapisuje przebieg i niczego nie zmienia', async () => {
     const before = sql('select count(*) from private.naffy_subscriptions');
     const r = await service().rpc('naffy_sync_apply', { p_error: 'naffy_unauthenticated', p_complete: true });
@@ -156,6 +163,31 @@ describe('dostęp z subskrypcji', () => {
     expect((await account(fresh)).access).toBe('unpaid');
     okRun(0);
     expect((await account(u)).access).toBe('unpaid');
+  });
+
+  it('synchronizacja „żywa” jeszcze przez tydzień, a zapas krótszy: odnowienie po ostatniej udanej nie odcina', async () => {
+    const u = await userClient();
+    await apply([sub(u.email, -6)]); // termin 6 dni temu, zapas 5 dni minął wczoraj
+    resetRuns();
+    okRun(6.5); // ostatnia udana pełna przed końcem okresu — odnowienia od tamtej pory nie widać
+    setMode(true, [PRODUCT], 5);
+    expect(await account(u)).toMatchObject({ access: 'allowed', source: 'naffy_stale' });
+  });
+
+  it('ręczne zatwierdzanie: płatność nie omija administratora, dar — tak', async () => {
+    resetRuns();
+    okRun();
+    setMode(true);
+    sql('update private.app_settings set auto_approve = false');
+    try {
+      const u = await userClient();
+      await apply([sub(u.email, 20)]);
+      expect((await account(u)).access).toBe('pending');
+      sql(`update private.app_members set gift_until = now() + interval '3 days' where user_id = '${u.id}'`);
+      expect((await account(u)).access).toBe('allowed');
+    } finally {
+      sql('update private.app_settings set auto_approve = true');
+    }
   });
 
   it('blokada wygrywa z płatnością; administrator zawsze wchodzi', async () => {
@@ -242,6 +274,10 @@ describe('administrator', () => {
 
     expect((await a.client.rpc('admin_set_payment_email', { p_user: u.id, p_email: payEmail })).error).toBeNull();
     expect(await account(u)).toMatchObject({ access: 'allowed', source: 'naffy', paymentEmailRequested: null });
+    // Ten sam adres płatności drugiemu kontu — odmowa; adres logowania innego konta też.
+    const other = await userClient();
+    expect((await a.client.rpc('admin_set_payment_email', { p_user: other.id, p_email: payEmail })).error?.message).toBe('taken');
+    expect((await a.client.rpc('admin_set_payment_email', { p_user: other.id, p_email: u.email })).error?.message).toBe('taken');
     // Szukanie po adresie płatności też znajduje użytkownika.
     const found = (await a.client.rpc('admin_users', { p_query: payEmail })).data as { users: { id: string }[] };
     expect(found.users.map((x) => x.id)).toEqual([u.id]);
