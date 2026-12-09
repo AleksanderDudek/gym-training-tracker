@@ -116,14 +116,16 @@ export function writeAccount(memo: AccountMemo | null): void {
 }
 
 /**
- * Zmiana hasła w toku: kod z maila (albo link) dał sesję, ale nowego hasła jeszcze nie ma.
- * W `sessionStorage`, żeby przeładowanie karty nie wpuściło do aplikacji bez ustawienia hasła.
+ * Zmiana hasła w toku: kod z maila dał sesję, ale nowego hasła jeszcze nie ma. W `localStorage`
+ * jak sama sesja — telefon zamyka aplikację z ikony, a po ponownym starcie sesja by wpuściła do
+ * aplikacji bez ustawienia hasła. Liczy się tylko przy zapisanej sesji (bez niej nie ma czego kończyć).
+ * Zdejmują ją: ustawione hasło i wylogowanie.
  */
 const RECOVERY_KEY = 'gt-recovery';
 
 export function recoveryPending(): boolean {
   try {
-    return sessionStorage.getItem(RECOVERY_KEY) === '1';
+    return localStorage.getItem(RECOVERY_KEY) === '1' && localStorage.getItem(AUTH_STORAGE_KEY) !== null;
   } catch {
     return false;
   }
@@ -131,10 +133,10 @@ export function recoveryPending(): boolean {
 
 export function setRecoveryPending(on: boolean): void {
   try {
-    if (on) sessionStorage.setItem(RECOVERY_KEY, '1');
-    else sessionStorage.removeItem(RECOVERY_KEY);
+    if (on) localStorage.setItem(RECOVERY_KEY, '1');
+    else localStorage.removeItem(RECOVERY_KEY);
   } catch {
-    // Bez pamięci karty: krok „nowe hasło” trwa do przeładowania, jak wcześniej.
+    // Bez pamięci: krok „nowe hasło” trwa do przeładowania, jak wcześniej.
   }
 }
 

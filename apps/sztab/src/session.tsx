@@ -12,11 +12,15 @@ import { loadDeviceKey } from './lib/vault';
 /**
  * Stan logowania: brak sesji → kod z aplikacji (logowanie dwuetapowe, jeśli włączone) → konto bez profilu (pierwsze kroki i sejf) →
  * profil bez klucza na tym komputerze (otwarcie sejfu kodem) → gotowe.
+ *
+ * `member` — konto bez profilu prowadzącego, założone w aplikacji GYM TRACKER (użytkownik, nie specjalista):
+ * zamiast pierwszych kroków pytanie, czy to pomyłka. Rejestracja w Sztabie (`SIGNUP_ORIGIN`) prowadzi prosto do `new`.
  */
 export type Session =
   | { kind: 'loading' }
   | { kind: 'out' }
   | { kind: 'mfa'; user: User }
+  | { kind: 'member'; user: User }
   | { kind: 'new'; user: User }
   | { kind: 'locked'; user: User; coach: Coach }
   | { kind: 'ready'; user: User; coach: Coach; key: CryptoKey };
@@ -25,7 +29,20 @@ interface Ctx {
   session: Session;
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
+  /** Konto z aplikacji — świadomie zakłada profil specjalisty (pierwsze kroki). */
+  becomeSpecialist: () => void;
 }
+
+/** Konto założone w Sztabie albo świadoma decyzja z ekranu „To konto aplikacji” (w tej karcie). */
+const SPECIALIST_KEY = 'sz-specialist';
+const choseSpecialist = (id: string): boolean => {
+  try {
+    return sessionStorage.getItem(SPECIALIST_KEY) === id;
+  } catch {
+    return false;
+  }
+};
+const fromApp = (user: User): boolean => (user.user_metadata as Record<string, unknown> | undefined)?.app === 'gym-tracker';
 
 const SessionCtx = createContext<Ctx | null>(null);
 
@@ -43,7 +60,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const aal = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
       if (needsCode(aal.data)) return setSession({ kind: 'mfa', user });
       const coach = await getCoach(user.id);
-      if (!coach) return setSession({ kind: 'new', user });
+      if (!coach) return setSession(fromApp(user) && !choseSpecialist(user.id) ? { kind: 'member', user } : { kind: 'new', user });
       const device = await loadDeviceKey(user.id);
       // Klucz z innego sejfu (konto usunięte i założone od nowa) nie otworzy niczego — jak brak klucza.
       if (!device || device.fingerprint !== coach.key_fingerprint) return setSession({ kind: 'locked', user, coach });
@@ -78,7 +95,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     navigate('/logowanie', { replace: true });
   }, []);
 
-  return <SessionCtx.Provider value={{ session, refresh, signOut }}>{children}</SessionCtx.Provider>;
+  const becomeSpecialist = useCallback(() => {
+    if (session.kind !== 'member') return;
+    try {
+      sessionStorage.setItem(SPECIALIST_KEY, session.user.id);
+    } catch {
+      // Bez pamięci karty decyzja obowiązuje do przeładowania — wystarczy na pierwsze kroki.
+    }
+    setSession({ kind: 'new', user: session.user });
+  }, [session]);
+
+  return <SessionCtx.Provider value={{ session, refresh, signOut, becomeSpecialist }}>{children}</SessionCtx.Provider>;
 }
 
 export function useSession(): Ctx {

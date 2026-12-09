@@ -1,11 +1,16 @@
-<!-- Potwierdzenie adresu: kod dla aplikacji GYM TRACKER, link dla GYM TRACKER Sztab. Ten sam szablon
-     wkleja się w panelu Supabase (Authentication → Emails → Confirm signup). -->
+<!-- Potwierdzenie adresu przy rejestracji: sam kod, bez linku (spec 2026-12-09-logowanie-rozdzielone).
+     Kod wpisuje się na stronie, na której zakłada się konto — link otwierałby inną przeglądarkę albo
+     inną aplikację, a skanery poczty firmowej zużywały go przed kliknięciem.
+     Treść według znacznika konta z rejestracji (`user_metadata.app`): "sztab" — panel specjalisty,
+     cokolwiek innego — aplikacja GYM TRACKER. Na produkcję: `npm run auth:config -w @gymtracker/sztab`. -->
+{{ $sztab := eq (printf "%v" .Data.app) "sztab" }}
 <div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1d2320;max-width:520px">
-  <h2 style="margin:0 0 12px">Potwierdź adres e-mail — GYM TRACKER</h2>
-  <p style="margin:0 0 8px">Wpisz ten kod w aplikacji:</p>
+  <p style="margin:0 0 4px;font-size:13px;letter-spacing:2px;color:#5d6762">{{ if $sztab }}GYM TRACKER SZTAB · PANEL SPECJALISTY{{ else }}GYM TRACKER{{ end }}</p>
+  <h2 style="margin:0 0 12px">Twój kod potwierdzający</h2>
+  <p style="margin:0 0 8px">Wpisz go {{ if $sztab }}w panelu specjalisty{{ else }}w aplikacji GYM TRACKER{{ end }}, na ekranie „Sprawdź skrzynkę”:</p>
   <p style="margin:0 0 16px;font-size:32px;font-weight:700;letter-spacing:6px;font-family:'Courier New',monospace">{{ .Token }}</p>
-  <p style="margin:0 0 16px">Albo kliknij: <a href="{{ .ConfirmationURL }}">potwierdź adres</a>.</p>
-  <p style="margin:0 0 16px;color:#5d6762;font-size:14px">Kod działa przez godzinę. Jeśli to nie ty zakładasz konto, zignoruj tę wiadomość — bez potwierdzenia konto nie zadziała.</p>
+  <p style="margin:0 0 16px">Kod działa przez godzinę. Nikomu go nie podawaj — nikt z GYM TRACKERa o niego nie poprosi.</p>
+  <p style="margin:0 0 16px;color:#5d6762;font-size:14px">Jeśli to nie ty zakładasz konto, zignoruj tę wiadomość — bez kodu konto nie zadziała.</p>
   <hr style="border:0;border-top:1px solid #dde2de;margin:16px 0">
-  <p style="margin:0;color:#5d6762;font-size:14px">Confirm your email: enter the code above in the app, or <a href="{{ .ConfirmationURL }}">click here</a>. The code works for an hour. If you didn’t sign up, ignore this email.</p>
+  <p style="margin:0;color:#5d6762;font-size:14px">Your confirmation code for {{ if $sztab }}GYM TRACKER Sztab, the specialist panel{{ else }}the GYM TRACKER app{{ end }} is above. Enter it on the “Check your inbox” screen. It works for an hour — never share it. If you didn’t sign up, ignore this email.</p>
 </div>

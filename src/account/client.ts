@@ -50,6 +50,9 @@ export type AuthFail =
   | 'bad_code'
   | 'rate'
   | 'signup_off'
+  /** Konto z logowaniem dwuetapowym: nowe hasło wymaga też kodu z aplikacji uwierzytelniającej. */
+  | 'mfa'
+  | 'bad_totp'
   | 'offline'
   | 'other';
 
@@ -67,6 +70,9 @@ const BY_CODE: Record<string, AuthFail> = {
   over_email_send_rate_limit: 'rate',
   over_request_rate_limit: 'rate',
   signup_disabled: 'signup_off',
+  insufficient_aal: 'mfa',
+  mfa_verification_failed: 'bad_totp',
+  mfa_challenge_expired: 'bad_totp',
   email_provider_disabled: 'signup_off',
 };
 

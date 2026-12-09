@@ -68,3 +68,9 @@
 .ac-products legend{padding:0;margin-bottom:4px;font-weight:600;font-size:14px}
 .ac-field input[type=number],.ac-field input[type=url]{width:100%;padding:11px 10px;font:inherit;font-size:17px;
   border:1px solid var(--edge);border-radius:var(--r);background:var(--field);color:var(--ink);box-sizing:border-box}
+
+/* Odnośniki między rejestracją a logowaniem i drogowskaz do panelu specjalisty (osobna aplikacja). */
+.ac-switch{margin:14px 0 0;font-size:15px}
+.ac-switch a,.ac-expert a{color:var(--steel);text-decoration:underline;text-underline-offset:2px}
+.ac-switch a{display:inline-block;min-height:44px;line-height:44px}
+.ac-expert{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}

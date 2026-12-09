@@ -201,7 +201,8 @@ describe('Nawodnienie', () => {
       expect(bridge.toast).toHaveBeenCalledWith('Napój słodzony 330 ml — dopisany do „Zjedzone”, ok. 139 kcal.', expect.objectContaining({ label: 'Cofnij' })),
     );
     expect(await screen.findByText('Napój słodzony (szacunek)')).toBeInTheDocument();
-    expect(within(card).getByText(/Napój słodzony 0,33 l \(w tym ok\. 139 kcal w „Zjedzone”\)/)).toBeInTheDocument();
+    // Podsumowanie karty dochodzi po wpisie w „Zjedzone” — na wolnym CI chwilę później.
+    expect(await within(card).findByText(/Napój słodzony 0,33 l \(w tym ok\. 139 kcal w „Zjedzone”\)/)).toBeInTheDocument();
     await user.click(within(card).getByRole('button', { name: 'Cofnij ostatnie: napój słodzony, 330 ml' }));
     await waitFor(() => expect(screen.queryByText('Napój słodzony (szacunek)')).not.toBeInTheDocument());
     expect(await db.entries.count()).toBe(0);

@@ -617,8 +617,16 @@ posiłków ani wyników, te zostają na telefonie (spec: `docs/superpowers/specs
 - **Włącza je build**: `VITE_ACCOUNTS=on` (w GitHubie zmienna repozytorium `ACCOUNTS`) przy ustawionym
   adresie i kluczu Supabase (`SZTAB_URL`, `SZTAB_ANON_KEY` — ten sam projekt co Sztab). Bez przełącznika
   aplikacja działa jak dotąd, bez bramki i bez zapytań.
-- **Rejestracja**: e-mail + hasło (≥ 10 znaków), potwierdzenie **sześciocyfrowym kodem z maila** wpisywanym
-  w aplikacji (link z maila na iPhonie otwiera Safari, nie aplikację z ikony). Reset hasła tak samo.
+- **Dwa osobne procesy**: użytkownik aplikacji zakłada konto i loguje się w samej aplikacji
+  (`#/rejestracja`, `#/logowanie`, `#/haslo`); specjalista (trener, dietetyk, fizjoterapeuta, lekarz) —
+  w GYM TRACKER Sztab (`/rejestracja`, `/logowanie`). Ekrany odsyłają do siebie nawzajem jednym odnośnikiem.
+  Konto z aplikacji zalogowane w Sztabie widzi „To konto aplikacji GYM TRACKER” (otwórz aplikację albo
+  świadomie załóż profil specjalisty), a nie pierwsze kroki prowadzącego
+  (spec: `docs/superpowers/specs/2026-12-09-logowanie-rozdzielone-design.md`).
+- **Rejestracja**: e-mail + hasło (≥ 10 znaków), potwierdzenie **sześciocyfrowym kodem z maila** — po kodzie
+  od razu zalogowany. Maile niosą **tylko kod, bez linku** (w obu aplikacjach): link na iPhonie otwiera Safari,
+  nie aplikację z ikony, a skanery poczty firmowej zużywają go przed kliknięciem. Krok kodu przetrwa
+  zamknięcie aplikacji podczas czytania poczty. Reset hasła tak samo: kod i nowe hasło na jednym ekranie.
 - **Offline najpierw**: bramka decyduje z pamięci urządzenia (`gt-account`), serwer pyta w tle — przy starcie,
   po powrocie do aplikacji, co 6 h. Brak sieci nigdy nie zatrzymuje treningu; odebrany dostęp działa przy
   najbliższym sprawdzeniu.
@@ -633,9 +641,13 @@ posiłków ani wyników, te zostają na telefonie (spec: `docs/superpowers/specs
 
 **Wdrożenie, w tej kolejności:**
 
-1. Supabase → Authentication → SMTP: własny serwer poczty (wbudowany wysyła tylko do członków organizacji).
-2. Authentication → Emails: szablony „Confirm signup” i „Reset password” z `apps/sztab/supabase/templates/`.
-3. Authentication → URL Configuration → Redirect URLs: adres aplikacji (np. `https://<konto>.github.io/<repo>/**`).
+1. Własna poczta (wbudowana Supabase wysyła tylko do członków organizacji, 2 maile na godzinę): konto
+   u dostawcy SMTP (np. Resend, Brevo), dane w `~/.env` jako `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
+   `SMTP_PASS`, `SMTP_ADMIN_EMAIL`, `SMTP_SENDER_NAME`.
+2. Ustawienia logowania z repozytorium — tematy i szablony maili (sam kod), kod 6-cyfrowy, ważny godzinę,
+   hasło ≥ 10, poczta z punktu 1: `npm run auth:config -w @gymtracker/sztab` pokazuje różnice,
+   `… -- --apply` zapisuje (token `SUPABASE_ACCESS_TOKEN` z `~/.env`; niczego nie wypisuje).
+3. (Nic do ustawiania w Redirect URLs: maile nie mają linków.)
 4. `npx supabase db push --remote` w `apps/sztab`.
 5. Pierwszy administrator (SQL Editor, po założeniu konta w aplikacji):
    `insert into private.app_admins (user_id) select id from auth.users where email = 'twój@adres';`

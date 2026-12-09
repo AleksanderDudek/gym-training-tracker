@@ -69,7 +69,8 @@ beforeEach(() => {
   vi.mocked(loadDataset).mockResolvedValue(LOADED);
 });
 
-describe('Przepisy z produktami sklepów internetowych', () => {
+// Każdy test renderuje całą stronę przepisów (ponad 270 kart) — na CI i przy pełnym zestawie trwa to ponad 5 s.
+describe('Przepisy z produktami sklepów internetowych', { timeout: 20_000 }, () => {
   test('karta mówi, w których dwóch sklepach kupisz wszystko, z odnośnikami do sklepów internetowych', async () => {
     render(<RecipesPage />);
     await screen.findByRole('heading', { level: 2, name: 'Przepisy białkowe' });

@@ -13,7 +13,8 @@
     "test:db": "SZTAB_DB_TESTS=1 vitest run test/db",
     "db:start": "supabase start -x studio,imgproxy,vector,logflare,edge-runtime,realtime,supavisor,postgres-meta",
     "db:stop": "supabase stop",
-    "db:reset": "supabase db reset"
+    "db:reset": "supabase db reset",
+    "auth:config": "tsx scripts/auth-config.ts"
   },
   "dependencies": {
     "@gymtracker/link": "1.0.0",

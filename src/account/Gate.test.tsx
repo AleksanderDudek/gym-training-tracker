@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AccountGate } from './Gate';
 import { ACCOUNT_KEY, AUTH_STORAGE_KEY } from './store';
 import type { AccountMemo } from './store';
+import { leaveAuthRoutes } from './routes';
 
 /**
  * Bramka kont z atrapą biblioteki logowania (`./client`) i atrapą funkcji bazy (`fetch` na
@@ -29,7 +30,12 @@ const fake = vi.hoisted(() => {
       return { error: null };
     }),
     stopAutoRefresh: vi.fn(async () => {}),
-    exchangeCodeForSession: vi.fn(async () => ({ data: { session: null }, error: { name: 'AuthApiError', code: 'bad_code_verifier', status: 400 } })),
+    mfa: {
+      listFactors: vi.fn(async () => ({ data: { all: [], totp: [{ id: 'totp-1' }] }, error: null })),
+      challengeAndVerify: vi.fn(async ({ code }: { code: string }) =>
+        code === '246810' ? { data: {}, error: null } : { data: null, error: { name: 'AuthApiError', code: 'mfa_verification_failed', status: 422 } },
+      ),
+    },
   };
   return f;
 });
@@ -99,7 +105,7 @@ beforeEach(async () => {
   subReply = {};
   other = {};
   calls.length = 0;
-  for (const fn of Object.values(fake)) if (typeof fn === 'function' && 'mockClear' in fn) fn.mockClear();
+  for (const fn of [...Object.values(fake), ...Object.values(fake.mfa)]) if (typeof fn === 'function' && 'mockClear' in fn) fn.mockClear();
   stubRpc();
 });
 
@@ -116,15 +122,30 @@ describe('bramka', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  test('bez konta na urządzeniu — rejestracja zamiast aplikacji, z obietnicą o danych', async () => {
+  test('bez konta na urządzeniu — rejestracja pod własnym adresem, z obietnicą o danych i odnośnikiem dla specjalistów', async () => {
+    vi.stubEnv('VITE_SZTAB_APP_URL', 'https://sztab.example/');
     render(app());
     expect(await screen.findByRole('heading', { name: 'Załóż konto' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/rejestracja');
     expect(screen.queryByText('aplikacja')).toBeNull();
     expect(screen.getByText('Konto służy tylko do logowania. Treningi, posiłki i wyniki zostają na tym telefonie.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'politykę prywatności' })).toHaveAttribute('href', '/privacy.html');
+    // Rejestracja i logowanie to dwa ekrany z odnośnikiem, nie jeden formularz z przełącznikiem.
+    expect(screen.queryByRole('button', { name: 'Zaloguj się' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Zaloguj się' })).toHaveAttribute('href', '#/logowanie');
+    // Konto specjalisty — osobna aplikacja, osobna rejestracja.
+    const expert = screen.getByRole('link', { name: 'Konto specjalisty zakładasz w GYM TRACKER Sztab' });
+    expect(expert).toHaveAttribute('href', 'https://sztab.example/rejestracja');
+    expect(expert).toHaveAttribute('target', '_blank');
   });
 
-  test('rejestracja: e-mail i hasło → kod z maila → aplikacja; adres w # zostaje', async () => {
+  test('bez adresu Sztabu w buildzie — bez odnośnika dla specjalistów', async () => {
+    render(app());
+    expect(await screen.findByRole('heading', { name: 'Załóż konto' })).toBeInTheDocument();
+    expect(screen.queryByText(/GYM TRACKER Sztab/)).toBeNull();
+  });
+
+  test('rejestracja: e-mail i hasło → kod z maila → aplikacja; adres sprzed rejestracji wraca', async () => {
     window.history.replaceState(null, '', '/#/wspolpraca/zaproszenie?z=abc');
     fake.signUp.mockResolvedValue({ data: { user: { identities: [{}] }, session: null }, error: null });
     fake.verifyOtp.mockImplementation(async () => {
@@ -135,65 +156,110 @@ describe('bramka', () => {
     render(app());
     await user.type(await screen.findByLabelText('E-mail'), ' ola@example.com ');
     await user.type(screen.getByLabelText('Hasło'), 'krotkie');
-    await user.click(screen.getAllByRole('button', { name: 'Załóż konto' }).at(-1)!);
+    await user.click(screen.getByRole('button', { name: 'Załóż konto' }));
     // Za krótkie hasło: komunikat, bez zapytania.
     expect(screen.getByRole('alert')).toHaveTextContent('Hasło ma mieć co najmniej 10 znaków.');
     expect(fake.signUp).not.toHaveBeenCalled();
 
     await user.type(screen.getByLabelText('Hasło'), ' i dłuższe');
-    await user.click(screen.getAllByRole('button', { name: 'Załóż konto' }).at(-1)!);
+    await user.click(screen.getByRole('button', { name: 'Załóż konto' }));
+    // Bez linku powrotnego: mail niesie tylko kod. Znacznik „skąd konto” wybiera treść maila.
     expect(fake.signUp).toHaveBeenCalledWith({
       email: 'ola@example.com',
       password: 'krotkie i dłuższe',
-      options: { emailRedirectTo: 'http://localhost:3000/?konto=potwierdz' },
+      options: { data: { app: 'gym-tracker' } },
     });
     expect(await screen.findByRole('heading', { name: 'Sprawdź skrzynkę' })).toBeInTheDocument();
-    expect(screen.getByText('Wysłaliśmy sześciocyfrowy kod na ola@example.com. Wpisz go tutaj.')).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/rejestracja/kod');
+    expect(screen.getByText('Wysłaliśmy sześciocyfrowy kod na ola@example.com. Wpisz go tutaj — działa przez godzinę.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Wyślij ponownie za \d+ s$/ })).toBeDisabled();
 
-    // Sześć cyfr — potwierdzenie samo, bez szukania przycisku.
+    // Sześć cyfr — potwierdzenie samo, bez szukania przycisku; od razu zalogowany.
+    const go = vi.spyOn(window.history, 'go');
     await user.type(screen.getByLabelText('Kod z maila'), '123456');
     expect(fake.verifyOtp).toHaveBeenCalledWith({ email: 'ola@example.com', token: '123456', type: 'email' });
     expect(await screen.findByText('aplikacja')).toBeInTheDocument();
     expect(window.location.hash).toBe('#/wspolpraca/zaproszenie?z=abc');
+    // Ekrany konta zwinięte w historii: „wstecz” w aplikacji nie wraca do kodu ani rejestracji.
+    expect(go).toHaveBeenCalledWith(-1);
+    expect(window.history.state).toBeNull();
+    go.mockRestore();
     expect(JSON.parse(localStorage.getItem(ACCOUNT_KEY)!)).toMatchObject({ userId: ME.id, email: ME.email, access: 'allowed' });
     expect(calls.at(-1)).toEqual({ name: 'app_account', auth: 'Bearer token-1' });
+    // Niedokończony kod niczego już nie trzyma.
+    expect(localStorage.getItem('gt-auth-pending')).toBeNull();
   });
 
-  test('zły kod — komunikat; adres już z kontem — przejście do logowania', async () => {
+  test('krok kodu przetrwa zamknięcie aplikacji (przełączenie do poczty) — po powrocie znów kod', async () => {
+    fake.signUp.mockResolvedValue({ data: { user: { identities: [{}] }, session: null }, error: null });
+    const user = userEvent.setup();
+    const first = render(app());
+    await user.type(await screen.findByLabelText('E-mail'), 'ola@example.com');
+    await user.type(screen.getByLabelText('Hasło'), 'dziesiec znakow');
+    await user.click(screen.getByRole('button', { name: 'Załóż konto' }));
+    expect(await screen.findByRole('heading', { name: 'Sprawdź skrzynkę' })).toBeInTheDocument();
+    first.unmount();
+
+    // Aplikacja z ikony startuje od strony głównej, nie od ostatniego adresu.
+    window.history.replaceState(null, '', '/');
+    render(app());
+    expect(await screen.findByRole('heading', { name: 'Sprawdź skrzynkę' })).toBeInTheDocument();
+    expect(screen.getByText(/kod na ola@example\.com/)).toBeInTheDocument();
+  });
+
+  test('zły kod — komunikat; „Zmień adres” wraca do rejestracji; adres już z kontem — logowanie', async () => {
     fake.signUp.mockResolvedValueOnce({ data: { user: { identities: [{}] }, session: null }, error: null });
     fake.verifyOtp.mockResolvedValue({ data: { session: null }, error: { name: 'AuthApiError', code: 'otp_expired', status: 403 } });
     const user = userEvent.setup();
     render(app());
     await user.type(await screen.findByLabelText('E-mail'), 'ola@example.com');
     await user.type(screen.getByLabelText('Hasło'), 'dziesiec znakow');
-    await user.click(screen.getAllByRole('button', { name: 'Załóż konto' }).at(-1)!);
+    await user.click(screen.getByRole('button', { name: 'Załóż konto' }));
     await user.type(await screen.findByLabelText('Kod z maila'), '000000');
     expect(await screen.findByRole('alert')).toHaveTextContent('Zły albo wygasły kod.');
 
     await user.click(screen.getByRole('button', { name: 'Zmień adres' }));
+    expect(await screen.findByRole('heading', { name: 'Załóż konto' })).toBeInTheDocument();
+    expect(screen.getByLabelText('E-mail')).toHaveValue('ola@example.com');
     fake.signUp.mockResolvedValueOnce({ data: { user: { identities: [] }, session: null }, error: null });
     await user.type(screen.getByLabelText('Hasło'), 'dziesiec znakow');
-    await user.click(screen.getAllByRole('button', { name: 'Załóż konto' }).at(-1)!);
+    await user.click(screen.getByRole('button', { name: 'Załóż konto' }));
     expect(await screen.findByText('Ten adres ma już konto. Zaloguj się albo ustaw nowe hasło.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Zaloguj się' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/logowanie');
   });
 
-  test('logowanie: złe hasło, potem niepotwierdzony adres — świeży kod i krok kodu', async () => {
+  test('logowanie: osobny ekran; złe hasło, potem niepotwierdzony adres — świeży kod i krok kodu', async () => {
     fake.signInWithPassword
       .mockResolvedValueOnce({ data: {}, error: { name: 'AuthApiError', code: 'invalid_credentials', status: 400 } })
       .mockResolvedValueOnce({ data: {}, error: { name: 'AuthApiError', code: 'email_not_confirmed', status: 400 } });
+    vi.stubEnv('VITE_SZTAB_APP_URL', 'https://sztab.example');
     const user = userEvent.setup();
     render(app());
-    await user.click(await screen.findByRole('button', { name: 'Zaloguj się', pressed: false }));
+    await user.click(await screen.findByRole('link', { name: 'Zaloguj się' }));
+    expect(await screen.findByRole('heading', { name: 'Zaloguj się' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Załóż konto' })).toHaveAttribute('href', '#/rejestracja');
+    expect(screen.getByRole('link', { name: 'Zaloguj się do GYM TRACKER Sztab' })).toHaveAttribute('href', 'https://sztab.example/logowanie');
     await user.type(screen.getByLabelText('E-mail'), 'ola@example.com');
     await user.type(screen.getByLabelText('Hasło'), 'cokolwiek');
-    await user.click(screen.getAllByRole('button', { name: 'Zaloguj się' }).at(-1)!);
+    await user.click(screen.getByRole('button', { name: 'Zaloguj się' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Zły e-mail albo hasło.');
-    await user.click(screen.getAllByRole('button', { name: 'Zaloguj się' }).at(-1)!);
+    await user.click(screen.getByRole('button', { name: 'Zaloguj się' }));
     expect(await screen.findByRole('heading', { name: 'Sprawdź skrzynkę' })).toBeInTheDocument();
-    expect(fake.resend).toHaveBeenCalledWith({ type: 'signup', email: 'ola@example.com', options: { emailRedirectTo: 'http://localhost:3000/?konto=potwierdz' } });
-    expect(screen.getByText('Adres nie jest jeszcze potwierdzony — wpisz kod z maila.')).toBeInTheDocument();
+    expect(fake.resend).toHaveBeenCalledWith({ type: 'signup', email: 'ola@example.com' });
+    expect(screen.getByText('Adres nie jest jeszcze potwierdzony. Wysłaliśmy nowy kod — wpisz go tutaj.')).toBeInTheDocument();
+  });
+
+  test('„wstecz” z kroku kodu wraca do rejestracji', async () => {
+    fake.signUp.mockResolvedValue({ data: { user: { identities: [{}] }, session: null }, error: null });
+    const user = userEvent.setup();
+    render(app());
+    await user.type(await screen.findByLabelText('E-mail'), 'ola@example.com');
+    await user.type(screen.getByLabelText('Hasło'), 'dziesiec znakow');
+    await user.click(screen.getByRole('button', { name: 'Załóż konto' }));
+    expect(await screen.findByRole('heading', { name: 'Sprawdź skrzynkę' })).toBeInTheDocument();
+    act(() => window.history.back());
+    expect(await screen.findByRole('heading', { name: 'Załóż konto' })).toBeInTheDocument();
   });
 
   test('nie pamiętam hasła: kod i nowe hasło na jednym ekranie → aplikacja', async () => {
@@ -202,18 +268,22 @@ describe('bramka', () => {
       return { data: { session: fake.session }, error: null };
     });
     const user = userEvent.setup();
+    window.history.replaceState(null, '', '/#/logowanie');
     render(app());
-    await user.click(await screen.findByRole('button', { name: 'Zaloguj się', pressed: false }));
-    await user.click(screen.getByRole('button', { name: 'Nie pamiętasz hasła?' }));
+    await user.click(await screen.findByRole('link', { name: 'Nie pamiętasz hasła?' }));
+    expect(await screen.findByRole('heading', { name: 'Nie pamiętasz hasła?' })).toBeInTheDocument();
     await user.type(screen.getByLabelText('E-mail'), 'ola@example.com');
     await user.click(screen.getByRole('button', { name: 'Wyślij kod' }));
-    expect(fake.resetPasswordForEmail).toHaveBeenCalledWith('ola@example.com', { redirectTo: 'http://localhost:3000/?konto=haslo' });
-    await user.type(await screen.findByLabelText('Kod z maila'), '654321');
+    expect(fake.resetPasswordForEmail).toHaveBeenCalledWith('ola@example.com');
+    expect(await screen.findByRole('heading', { name: 'Ustaw nowe hasło' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/haslo/kod');
+    await user.type(screen.getByLabelText('Kod z maila'), '654321');
     await user.type(screen.getByLabelText('Nowe hasło'), 'nowe hasło na lata');
     await user.click(screen.getByRole('button', { name: 'Ustaw hasło' }));
     expect(fake.verifyOtp).toHaveBeenCalledWith({ email: 'ola@example.com', token: '654321', type: 'recovery' });
     expect(fake.updateUser).toHaveBeenCalledWith({ password: 'nowe hasło na lata' });
     expect(await screen.findByText('aplikacja')).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/');
   });
 
   test('bez sieci: zapamiętany dostęp otwiera aplikację od razu i zostaje', async () => {
@@ -245,15 +315,16 @@ describe('bramka', () => {
     expect(await screen.findByText('aplikacja')).toBeInTheDocument();
   });
 
-  test('czekający na zgodę i wylogowanie z ekranu oczekiwania', async () => {
+  test('czekający na zgodę i wylogowanie — potem ekran logowania (urządzenie zna konto)', async () => {
     remember({ access: 'pending' });
     signedIn();
     access = 'pending';
+    localStorage.setItem('gt-auth-known', '1');
     const user = userEvent.setup();
     render(app());
     expect(await screen.findByRole('heading', { name: 'Czekasz na zgodę' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Wyloguj' }));
-    expect(await screen.findByRole('heading', { name: 'Załóż konto' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Zaloguj się' })).toBeInTheDocument();
     expect(localStorage.getItem(ACCOUNT_KEY)).toBeNull();
     expect(fake.signOut).toHaveBeenCalledWith({ scope: 'local' });
   });
@@ -266,16 +337,6 @@ describe('bramka', () => {
     expect(await screen.findByRole('heading', { name: 'Załóż konto' })).toBeInTheDocument();
     expect(fake.refreshSession).toHaveBeenCalled();
     expect(localStorage.getItem(ACCOUNT_KEY)).toBeNull();
-  });
-
-  test('powrót z linku w mailu w innej przeglądarce — „zaloguj się”, adres wyczyszczony', async () => {
-    window.history.replaceState(null, '', '/?konto=potwierdz&code=abc#/sesja');
-    render(app());
-    expect(await screen.findByText('Adres potwierdzony? Zaloguj się hasłem.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Zaloguj się' })).toBeInTheDocument();
-    expect(window.location.search).toBe('');
-    expect(window.location.hash).toBe('#/sesja');
-    expect(fake.exchangeCodeForSession).toHaveBeenCalledWith('abc');
   });
 
   test('wylogowanie w trakcie sprawdzenia — spóźniona odpowiedź serwera nie przywraca konta', async () => {
@@ -329,11 +390,11 @@ describe('bramka', () => {
     });
     try {
       const user = userEvent.setup();
+      window.history.replaceState(null, '', '/#/logowanie');
       render(app());
-      await user.click(await screen.findByRole('button', { name: 'Zaloguj się', pressed: false }));
-      await user.type(screen.getByLabelText('E-mail'), 'ola@example.com');
+      await user.type(await screen.findByLabelText('E-mail'), 'ola@example.com');
       await user.type(screen.getByLabelText('Hasło'), 'dobre hasło 123');
-      await user.click(screen.getAllByRole('button', { name: 'Zaloguj się' }).at(-1)!);
+      await user.click(screen.getByRole('button', { name: 'Zaloguj się' }));
       expect(await screen.findByText('aplikacja')).toBeInTheDocument();
       expect(localStorage.getItem(ACCOUNT_KEY)).toBeNull();
     } finally {
@@ -348,15 +409,15 @@ describe('bramka', () => {
     });
     access = 401;
     const user = userEvent.setup();
+    window.history.replaceState(null, '', '/#/logowanie');
     render(app());
-    await user.click(await screen.findByRole('button', { name: 'Zaloguj się', pressed: false }));
-    await user.type(screen.getByLabelText('E-mail'), 'ola@example.com');
+    await user.type(await screen.findByLabelText('E-mail'), 'ola@example.com');
     await user.type(screen.getByLabelText('Hasło'), 'dobre hasło 123');
-    await user.click(screen.getAllByRole('button', { name: 'Zaloguj się' }).at(-1)!);
+    await user.click(screen.getByRole('button', { name: 'Zaloguj się' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Coś poszło nie tak.');
   });
 
-  test('zmiana hasła przerwana przeładowaniem — znów „nowe hasło”, nie aplikacja; można z niej wyjść', async () => {
+  test('zmiana hasła przerwana (słabe hasło, przeładowanie) — znów „nowe hasło”, nie aplikacja; można z niej wyjść', async () => {
     fake.verifyOtp.mockImplementation(async () => {
       signedIn();
       localStorage.setItem(AUTH_STORAGE_KEY, '{}');
@@ -364,26 +425,93 @@ describe('bramka', () => {
     });
     fake.updateUser.mockResolvedValueOnce({ data: {}, error: { name: 'AuthApiError', code: 'weak_password', status: 422 } } as never);
     const user = userEvent.setup();
+    window.history.replaceState(null, '', '/#/haslo');
     const first = render(app());
-    await user.click(await screen.findByRole('button', { name: 'Zaloguj się', pressed: false }));
-    await user.click(screen.getByRole('button', { name: 'Nie pamiętasz hasła?' }));
-    await user.type(screen.getByLabelText('E-mail'), 'ola@example.com');
+    await user.type(await screen.findByLabelText('E-mail'), 'ola@example.com');
     await user.click(screen.getByRole('button', { name: 'Wyślij kod' }));
     await user.type(await screen.findByLabelText('Kod z maila'), '654321');
     await user.type(screen.getByLabelText('Nowe hasło'), 'hasło hasło hasło');
     await user.click(screen.getByRole('button', { name: 'Ustaw hasło' }));
-    expect(await screen.findByRole('heading', { name: 'Ustaw nowe hasło' })).toBeInTheDocument();
+    // Kod zużyty, hasło odrzucone: zostaje samo „nowe hasło”, z powodem.
+    expect(await screen.findByText('Kod przyjęty. Zostało nowe hasło.')).toBeInTheDocument();
+    expect(screen.getByText('Hasło jest za słabe albo za krótkie.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Kod z maila')).toBeNull();
     first.unmount();
 
-    // „Przeładowanie”: sesja jest, sprawdzenie w tle zapisuje konto — a ekran dalej czeka na hasło.
+    // Telefon zamknął aplikację (pamięć karty znika): sesja jest, sprawdzenie w tle zapisuje konto — a ekran dalej czeka na hasło.
+    sessionStorage.clear();
     render(app());
-    expect(await screen.findByRole('heading', { name: 'Ustaw nowe hasło' })).toBeInTheDocument();
+    expect(await screen.findByText('Kod przyjęty. Zostało nowe hasło.')).toBeInTheDocument();
     await waitFor(() => expect(localStorage.getItem(ACCOUNT_KEY)).not.toBeNull());
     expect(screen.queryByText('aplikacja')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Anuluj zmianę hasła' }));
-    expect(await screen.findByRole('heading', { name: 'Załóż konto' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Zaloguj się' })).toBeInTheDocument();
     expect(localStorage.getItem(ACCOUNT_KEY)).toBeNull();
+  });
+
+  test('wyjście z ekranów konta wywołane dwa razy (StrictMode) cofa historię tylko raz', async () => {
+    window.history.replaceState({ gtAuth: 0 }, '', '/#/rejestracja');
+    window.history.pushState({ gtAuth: 1 }, '', '/#/logowanie');
+    const go = vi.spyOn(window.history, 'go');
+    leaveAuthRoutes();
+    leaveAuthRoutes();
+    expect(go).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(window.location.hash).toBe('#/'));
+    expect(window.history.state).toBeNull();
+    go.mockRestore();
+  });
+
+  test('reset hasła na koncie z logowaniem dwuetapowym — drugi kod z aplikacji uwierzytelniającej, potem aplikacja', async () => {
+    fake.verifyOtp.mockImplementation(async () => {
+      signedIn();
+      localStorage.setItem(AUTH_STORAGE_KEY, '{}');
+      return { data: { session: fake.session }, error: null };
+    });
+    fake.updateUser
+      .mockResolvedValueOnce({ data: {}, error: { name: 'AuthApiError', code: 'insufficient_aal', status: 401 } } as never)
+      .mockResolvedValueOnce({ data: {}, error: null } as never);
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/#/haslo');
+    render(app());
+    await user.type(await screen.findByLabelText('E-mail'), 'ola@example.com');
+    await user.click(screen.getByRole('button', { name: 'Wyślij kod' }));
+    await user.type(await screen.findByLabelText('Kod z maila'), '654321');
+    await user.type(screen.getByLabelText('Nowe hasło'), 'nowe hasło na lata');
+    await user.click(screen.getByRole('button', { name: 'Ustaw hasło' }));
+    expect(await screen.findByText('To konto ma logowanie dwuetapowe — wpisz też kod z aplikacji uwierzytelniającej.')).toBeInTheDocument();
+    const totp = screen.getByLabelText('Kod z aplikacji uwierzytelniającej');
+    await user.type(screen.getByLabelText('Nowe hasło'), 'nowe hasło na lata');
+    await user.type(totp, '111111');
+    await user.click(screen.getByRole('button', { name: 'Ustaw hasło' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Zły albo wygasły kod z aplikacji uwierzytelniającej.');
+    await user.clear(totp);
+    await user.type(totp, '246 810');
+    await user.click(screen.getByRole('button', { name: 'Ustaw hasło' }));
+    expect(fake.mfa.challengeAndVerify).toHaveBeenLastCalledWith({ factorId: 'totp-1', code: '246810' });
+    expect(await screen.findByText('aplikacja')).toBeInTheDocument();
+  });
+
+  test('„Wyślij kod ponownie” daje krokowi kodu świeżą godzinę', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fake.signUp.mockResolvedValue({ data: { user: { identities: [{}] }, session: null }, error: null });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      render(app());
+      await user.type(await screen.findByLabelText('E-mail'), 'ola@example.com');
+      await user.type(screen.getByLabelText('Hasło'), 'dziesiec znakow');
+      await user.click(screen.getByRole('button', { name: 'Załóż konto' }));
+      expect(await screen.findByRole('heading', { name: 'Sprawdź skrzynkę' })).toBeInTheDocument();
+      // Kod wysłany 50 minut temu — za chwilę krok kodu by wygasł.
+      const pending = JSON.parse(localStorage.getItem('gt-auth-pending')!) as { at: number };
+      localStorage.setItem('gt-auth-pending', JSON.stringify({ ...pending, at: Date.now() - 50 * 60_000 }));
+      for (let s = 0; s <= 60; s++) await act(() => vi.advanceTimersByTimeAsync(1000));
+      await user.click(screen.getByRole('button', { name: 'Wyślij kod ponownie' }));
+      expect(await screen.findByText('Wysłane. Sprawdź skrzynkę.')).toBeInTheDocument();
+      expect(JSON.parse(localStorage.getItem('gt-auth-pending')!).at as number).toBeGreaterThan(Date.now() - 5_000);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('ekran blokady: kopia danych bez dziennika jedzenia — powiedziane wprost', async () => {
@@ -395,21 +523,6 @@ describe('bramka', () => {
     render(app());
     await user.click(await screen.findByRole('button', { name: 'Pobierz kopię danych' }));
     expect(await screen.findByText('Kopia zapisana, ale bez dziennika jedzenia — nie udało się go odczytać.')).toBeInTheDocument();
-  });
-
-  test('powrót z linku zmiany hasła w tej samej przeglądarce — ustaw nowe hasło', async () => {
-    window.history.replaceState(null, '', '/?konto=haslo&code=xyz#/sesja');
-    fake.exchangeCodeForSession.mockImplementationOnce(async () => {
-      signedIn();
-      return { data: { session: fake.session }, error: null } as never;
-    });
-    const user = userEvent.setup();
-    render(app());
-    expect(await screen.findByRole('heading', { name: 'Ustaw nowe hasło' })).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Nowe hasło'), 'zupełnie nowe hasło');
-    await act(() => user.click(screen.getByRole('button', { name: 'Ustaw hasło' })));
-    expect(fake.updateUser).toHaveBeenCalledWith({ password: 'zupełnie nowe hasło' });
-    expect(await screen.findByText('aplikacja')).toBeInTheDocument();
   });
 });
 
