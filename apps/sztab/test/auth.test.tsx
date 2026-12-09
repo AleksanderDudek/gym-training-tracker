@@ -66,11 +66,13 @@ async function renderApp() {
   return render(<App />);
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  (await import('../src/session')).endRecovery();
   sessionStorage.clear();
+  localStorage.clear();
   fake.listeners.length = 0;
   fake.session = null;
-  for (const fn of [fake.signUp, fake.verifyOtp, fake.resend, fake.signInWithPassword, fake.signInWithOtp, fake.resetPasswordForEmail, fake.updateUser]) fn.mockClear();
+  for (const fn of [fake.signUp, fake.verifyOtp, fake.resend, fake.signInWithPassword, fake.signInWithOtp, fake.resetPasswordForEmail, fake.updateUser, fake.signOut]) fn.mockClear();
 });
 
 describe('Sztab — konto specjalisty', () => {
@@ -161,6 +163,49 @@ describe('Sztab — konto specjalisty', () => {
     await user.type(screen.getByLabelText('Hasło'), 'zupełnie nowe hasło');
     await user.click(screen.getByRole('button', { name: 'Zapisz nowe hasło' }));
     expect(fake.updateUser).toHaveBeenCalledWith({ password: 'zupełnie nowe hasło' });
+    // Dalej jak po zalogowaniu: konto bez profilu — pierwsze kroki.
+    expect(await screen.findByRole('heading', { name: 'Pierwsze kroki' })).toBeInTheDocument();
+    await waitFor(() => expect(window.location.pathname).toBe('/start'));
+    expect(localStorage.getItem('sz-recovery')).toBeNull();
+  });
+
+  it('kod do zmiany hasła i zamknięta karta — przy następnym wejściu znów nowe hasło, nie panel; można się wylogować', async () => {
+    at('/haslo');
+    fake.verifyOtp.mockImplementation(async () => {
+      fake.emit('PASSWORD_RECOVERY', SPECIALIST);
+      return { data: {}, error: null };
+    });
+    const user = userEvent.setup();
+    const first = await renderApp();
+    await user.type(await screen.findByLabelText('E-mail'), 'trener@example.com');
+    await user.click(screen.getByRole('button', { name: 'Wyślij kod' }));
+    await user.type(await screen.findByLabelText('Kod z maila'), '654321');
+    expect(await screen.findByRole('heading', { name: 'Nowe hasło' })).toBeInTheDocument();
+    first.unmount();
+
+    // Karta zamknięta bez nowego hasła (świeże moduły), sesja z kodu została w przeglądarce.
+    vi.resetModules();
+    fake.listeners.length = 0;
+    at('/podopieczni');
+    await renderApp();
+    expect(await screen.findByRole('heading', { name: 'Nowe hasło' })).toBeInTheDocument();
+    await waitFor(() => expect(window.location.pathname).toBe('/haslo/nowe'));
+    expect(screen.queryByRole('heading', { name: 'Pierwsze kroki' })).toBeNull();
+
+    fake.signOut.mockImplementationOnce(async () => {
+      fake.emit('SIGNED_OUT', null);
+      return { data: {}, error: null };
+    });
+    await user.click(screen.getByRole('button', { name: 'Anuluj i wyloguj' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/logowanie'));
+    expect(localStorage.getItem('sz-recovery')).toBeNull();
+  });
+
+  it('strona nowego hasła bez sesji z kodu — logowanie', async () => {
+    at('/haslo/nowe');
+    await renderApp();
+    await waitFor(() => expect(window.location.pathname).toBe('/logowanie'));
+    expect(screen.queryByRole('heading', { name: 'Nowe hasło' })).toBeNull();
   });
 
   it('konto z aplikacji GYM TRACKER: zamiast pierwszych kroków pytanie — aplikacja czy profil specjalisty', async () => {

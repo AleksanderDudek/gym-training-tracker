@@ -52,6 +52,8 @@ function redirectFor(kind: Session['kind'], path: string): string | null {
       return null;
     case 'out':
       return PUBLIC.includes(path) ? null : '/logowanie';
+    case 'recovery':
+      return stay('/haslo/nowe');
     case 'member':
       return stay('/konto-aplikacji');
     case 'new':
@@ -59,7 +61,7 @@ function redirectFor(kind: Session['kind'], path: string): string | null {
     case 'locked':
       return stay('/sejf');
     case 'ready':
-      return PUBLIC.includes(path) || ['/', '/start', '/sejf', '/konto-aplikacji'].includes(path) ? '/podopieczni' : null;
+      return PUBLIC.includes(path) || ['/', '/start', '/sejf', '/konto-aplikacji', '/haslo/nowe'].includes(path) ? '/podopieczni' : null;
   }
 }
 
@@ -68,11 +70,10 @@ function Gate() {
   const { path } = useLocation();
 
   const redirect = redirectFor(session.kind, path);
-  // Strona nowego hasła działa z sesją odzyskiwania — nie przekierowujemy z niej nigdzie.
-  useRedirect(path === '/haslo/nowe' ? null : redirect);
+  useRedirect(redirect);
 
-  if (path === '/haslo/nowe') return <NewPassword />;
   if (session.kind === 'loading' || redirect) return null;
+  if (session.kind === 'recovery') return <NewPassword />;
   if (session.kind === 'out') {
     if (path === '/rejestracja') return <SignUp />;
     if (path === '/haslo') return <ResetRequest />;

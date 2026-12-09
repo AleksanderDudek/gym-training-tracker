@@ -15,10 +15,14 @@ import { loadDeviceKey } from './lib/vault';
  *
  * `member` — konto bez profilu prowadzącego, założone w aplikacji GYM TRACKER (użytkownik, nie specjalista):
  * zamiast pierwszych kroków pytanie, czy to pomyłka. Rejestracja w Sztabie (`SIGNUP_ORIGIN`) prowadzi prosto do `new`.
+ *
+ * `recovery` — sesja z kodu do zmiany hasła, a nowego hasła jeszcze nie ma: tylko ekran nowego hasła albo wylogowanie,
+ * także po przeładowaniu i zamknięciu karty. Bez tego kod z maila otwierał panel ze starym hasłem.
  */
 export type Session =
   | { kind: 'loading' }
   | { kind: 'out' }
+  | { kind: 'recovery'; user: User }
   | { kind: 'mfa'; user: User }
   | { kind: 'member'; user: User }
   | { kind: 'new'; user: User }
@@ -42,6 +46,34 @@ const choseSpecialist = (id: string): boolean => {
     return false;
   }
 };
+/** Konto, którego sesja przyszła z kodu do zmiany hasła (do zapisania nowego hasła albo wylogowania). */
+const RECOVERY_KEY = 'sz-recovery';
+let recoveryInMemory: string | null = null;
+const startRecovery = (id: string): void => {
+  recoveryInMemory = id;
+  try {
+    localStorage.setItem(RECOVERY_KEY, id);
+  } catch {
+    // Bez pamięci przeglądarki znacznik trwa do przeładowania — tak samo jak sama sesja.
+  }
+};
+const inRecovery = (id: string): boolean => {
+  try {
+    return recoveryInMemory === id || localStorage.getItem(RECOVERY_KEY) === id;
+  } catch {
+    return recoveryInMemory === id;
+  }
+};
+/** Nowe hasło zapisane albo wylogowanie. */
+export function endRecovery(): void {
+  recoveryInMemory = null;
+  try {
+    localStorage.removeItem(RECOVERY_KEY);
+  } catch {
+    // Jak wyżej.
+  }
+}
+
 const fromApp = (user: User): boolean => (user.user_metadata as Record<string, unknown> | undefined)?.app === 'gym-tracker';
 
 const SessionCtx = createContext<Ctx | null>(null);
@@ -51,10 +83,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const resolve = useCallback(async (user: User | null) => {
     if (!user) {
+      endRecovery();
       // Pieczęcie tokenów powiadomień z pamięci (`lib/notify.ts`) — nie przechodzą na następne konto.
       forgetNotify();
       return setSession({ kind: 'out' });
     }
+    // Przed kodem z aplikacji: konto z logowaniem dwuetapowym poda go na ekranie nowego hasła.
+    if (inRecovery(user.id)) return setSession({ kind: 'recovery', user });
     try {
       // Sesja po haśle, a konto ma włączone logowanie dwuetapowe: dalej dopiero po kodzie (też po odświeżeniu strony).
       const aal = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
@@ -76,7 +111,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (alive) void resolve(data.session?.user ?? null);
     });
     const { data } = sb.auth.onAuthStateChange((event, s) => {
-      if (event === 'PASSWORD_RECOVERY') navigate('/haslo/nowe', { replace: true });
+      if (event === 'PASSWORD_RECOVERY' && s?.user) {
+        startRecovery(s.user.id);
+        void resolve(s.user);
+      }
       if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') void resolve(s?.user ?? null);
     });
     return () => {
