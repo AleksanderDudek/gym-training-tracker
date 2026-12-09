@@ -2,12 +2,15 @@ import { isRpcError } from '../link/rpc';
 import { deleteOwnAccount, fetchAccount, requestPaymentEmail, requestSync } from './api';
 import { auth, authFail, resetAuthClient } from './client';
 import type { AuthFail } from './client';
-import { returnUrl } from './config';
+import { OTP_LENGTH } from './config';
+import { clearPending, markKnownDevice } from './routes';
+import type { CodePurpose } from './routes';
 import { AUTH_STORAGE_KEY, readAccount, setRecoveryPending, writeAccount } from './store';
 
 /**
- * Operacje konta: logowanie, rejestracja z kodem, reset hasła, wylogowanie, usunięcie konta
- * i sprawdzenie dostępu. Łączą bibliotekę logowania (`client.ts`), funkcje bazy (`api.ts`)
+ * Operacje konta użytkownika aplikacji: logowanie, rejestracja z kodem, reset hasła kodem,
+ * wylogowanie, usunięcie konta i sprawdzenie dostępu. Maile niosą tylko kod — żadnych linków,
+ * które na telefonie otworzyłyby inną przeglądarkę albo inną aplikację. Łączą bibliotekę logowania (`client.ts`), funkcje bazy (`api.ts`)
  * i pamięć urządzenia (`store.ts`). Każda kończy się wynikiem, nie wyjątkiem.
  */
 
@@ -136,7 +139,10 @@ async function runCheck(at: number): Promise<CheckResult> {
  */
 async function enter(): Promise<Outcome> {
   epoch += 1;
-  return (await checkAccess()) === 'signed_out' ? 'other' : 'ok';
+  if ((await checkAccess()) === 'signed_out') return 'other';
+  clearPending();
+  markKnownDevice();
+  return 'ok';
 }
 
 export type Outcome = 'ok' | AuthFail;
@@ -149,11 +155,17 @@ export async function signIn(email: string, password: string): Promise<Outcome> 
   return enter();
 }
 
+/**
+ * Skąd konto: szablon maila w Supabase (`apps/sztab/supabase/templates/`) pisze po tym, czyj to
+ * kod — aplikacji czy panelu specjalisty. Tylko wygląd maila; o uprawnieniach nie decyduje.
+ */
+export const SIGNUP_ORIGIN = { app: 'gym-tracker' } as const;
+
 /** `code` — mail z kodem wysłany; `ok` — projekt nie wymaga potwierdzenia, zalogowany od razu. */
 export async function signUp(email: string, password: string): Promise<'code' | Outcome> {
   const a = await client();
   if (!a) return 'offline';
-  const { data, error } = await a.signUp({ email: email.trim(), password, options: { emailRedirectTo: returnUrl('potwierdz') } });
+  const { data, error } = await a.signUp({ email: email.trim(), password, options: { data: { ...SIGNUP_ORIGIN } } });
   if (error) return authFail(error);
   if (data.session) return enter();
   // Adres z potwierdzonym kontem: Supabase odpowiada „sukcesem” bez tożsamości i maila nie wysyła.
@@ -161,14 +173,12 @@ export async function signUp(email: string, password: string): Promise<'code' | 
   return 'code';
 }
 
-export type CodePurpose = 'signup' | 'recovery';
-
 /** Kod z maila. Po rejestracji — od razu zalogowany; po resecie — sesja do ustawienia nowego hasła. */
 export async function verifyCode(email: string, code: string, purpose: CodePurpose): Promise<Outcome> {
   const a = await client();
   if (!a) return 'offline';
   const token = code.replace(/\D/g, '');
-  if (token.length !== 6) return 'bad_code';
+  if (token.length !== OTP_LENGTH) return 'bad_code';
   const { error } = await a.verifyOtp({ email: email.trim(), token, type: purpose === 'signup' ? 'email' : 'recovery' });
   if (error) return authFail(error);
   if (purpose === 'signup') return enter();
@@ -181,8 +191,8 @@ export async function resendCode(email: string, purpose: CodePurpose): Promise<O
   if (!a) return 'offline';
   const { error } =
     purpose === 'signup'
-      ? await a.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: returnUrl('potwierdz') } })
-      : await a.resetPasswordForEmail(email.trim(), { redirectTo: returnUrl('haslo') });
+      ? await a.resend({ type: 'signup', email: email.trim() })
+      : await a.resetPasswordForEmail(email.trim());
   return error ? authFail(error) : 'ok';
 }
 
@@ -240,36 +250,6 @@ export async function accessToken(): Promise<string | null> {
   if (!a) return null;
   const { data } = await a.getSession();
   return data.session?.access_token ?? null;
-}
-
-export type EmailReturn = 'signed_in' | 'recovery' | 'confirmed' | 'link_failed' | null;
-
-/**
- * Powrót z linku w mailu (`?konto=potwierdz|haslo`, od Supabase `code` albo `error`). Adres
- * zawsze czyszczony. W tej samej przeglądarce kod wymienia się na sesję; w innej (Safari zamiast
- * aplikacji z ikony) adres i tak jest już potwierdzony — wystarczy się zalogować.
- */
-export async function handleEmailReturn(): Promise<EmailReturn> {
-  const url = new URL(window.location.href);
-  const purpose = url.searchParams.get('konto');
-  if (purpose !== 'potwierdz' && purpose !== 'haslo') return null;
-  const code = url.searchParams.get('code');
-  const failed = url.searchParams.has('error') || url.searchParams.has('error_code');
-  for (const k of ['konto', 'code', 'error', 'error_code', 'error_description']) url.searchParams.delete(k);
-  window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
-  if (failed) return 'link_failed';
-  if (code) {
-    const a = await client();
-    const exchanged = a ? await a.exchangeCodeForSession(code).catch(() => null) : null;
-    if (exchanged?.data.session) {
-      if (purpose === 'haslo') {
-        setRecoveryPending(true);
-        return 'recovery';
-      }
-      return (await enter()) === 'ok' ? 'signed_in' : 'link_failed';
-    }
-  }
-  return purpose === 'potwierdz' ? 'confirmed' : 'link_failed';
 }
 
 export type PaidCheck = 'queued' | 'sync_down' | 'too_soon' | 'offline' | 'other';

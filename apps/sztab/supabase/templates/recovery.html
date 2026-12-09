@@ -1,11 +1,15 @@
-<!-- Zmiana hasła: kod dla aplikacji GYM TRACKER, link dla GYM TRACKER Sztab. Ten sam szablon
-     wkleja się w panelu Supabase (Authentication → Emails → Reset password). -->
+<!-- Zmiana hasła: sam kod, bez linku (spec 2026-12-09-logowanie-rozdzielone). Jedno konto może działać
+     i w aplikacji, i w panelu specjalisty, więc instrukcja nie wskazuje miejsca — kod wpisuje się tam,
+     gdzie ktoś poprosił o zmianę. Nagłówek według znacznika konta z rejestracji (`user_metadata.app`).
+     Na produkcję: `npm run auth:config -w @gymtracker/sztab`. -->
+{{ $sztab := eq (printf "%v" .Data.app) "sztab" }}
 <div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1d2320;max-width:520px">
-  <h2 style="margin:0 0 12px">Zmiana hasła — GYM TRACKER</h2>
-  <p style="margin:0 0 8px">Wpisz ten kod w aplikacji, a potem nowe hasło:</p>
+  <p style="margin:0 0 4px;font-size:13px;letter-spacing:2px;color:#5d6762">{{ if $sztab }}GYM TRACKER SZTAB · PANEL SPECJALISTY{{ else }}GYM TRACKER{{ end }}</p>
+  <h2 style="margin:0 0 12px">Kod do zmiany hasła</h2>
+  <p style="margin:0 0 8px">Wpisz go na ekranie, na którym prosisz o nowe hasło:</p>
   <p style="margin:0 0 16px;font-size:32px;font-weight:700;letter-spacing:6px;font-family:'Courier New',monospace">{{ .Token }}</p>
-  <p style="margin:0 0 16px">Albo kliknij: <a href="{{ .ConfirmationURL }}">ustaw nowe hasło</a>.</p>
-  <p style="margin:0 0 16px;color:#5d6762;font-size:14px">Kod działa przez godzinę. Jeśli to nie ty prosisz o zmianę, zignoruj tę wiadomość — hasło zostaje bez zmian.</p>
+  <p style="margin:0 0 16px">Kod działa przez godzinę. Nikomu go nie podawaj — nikt z GYM TRACKERa o niego nie poprosi.</p>
+  <p style="margin:0 0 16px;color:#5d6762;font-size:14px">Jeśli to nie ty prosisz o zmianę, zignoruj tę wiadomość — hasło zostaje bez zmian.</p>
   <hr style="border:0;border-top:1px solid #dde2de;margin:16px 0">
-  <p style="margin:0;color:#5d6762;font-size:14px">Reset your password: enter the code above in the app, then a new password — or <a href="{{ .ConfirmationURL }}">click here</a>. The code works for an hour. If you didn’t ask for this, ignore this email.</p>
+  <p style="margin:0;color:#5d6762;font-size:14px">Your password reset code is above. Enter it on the screen where you asked for a new password. It works for an hour — never share it. If you didn’t ask for this, ignore this email; your password stays the same.</p>
 </div>

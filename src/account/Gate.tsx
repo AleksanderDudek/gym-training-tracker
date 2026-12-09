@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { accountsOn, CHECK_EVERY_MS, RECHECK_AFTER_MS } from './config';
-import type { EmailReturn } from './session';
+import { leaveAuthRoutes, useAuthRoute } from './routes';
 import { AUTH_STORAGE_KEY, readAccount, recoveryPending, useAccount } from './store';
 
 /**
@@ -12,11 +12,14 @@ import { AUTH_STORAGE_KEY, readAccount, recoveryPending, useAccount } from './st
  * a serwer jest pytany w tle (start, powrót do aplikacji po 10 min, co 6 h, odzyskana sieć).
  * Odebrany dostęp działa przy najbliższym takim sprawdzeniu. Ekrany logowania i sesja
  * (`@supabase/auth-js`) ładują się dopiero, gdy są potrzebne.
+ *
+ * To bramka użytkowników aplikacji. Konta specjalistów (prowadzących) zakłada i obsługuje osobna
+ * aplikacja, GYM TRACKER Sztab — ekrany logowania tylko do niej odsyłają.
  */
 
 const AuthScreens = lazy(() => import('./AuthScreens').then((m) => ({ default: m.AuthScreens })));
-const NoAccess = lazy(() => import('./AuthScreens').then((m) => ({ default: m.NoAccess })));
-const Unpaid = lazy(() => import('./AuthScreens').then((m) => ({ default: m.Unpaid })));
+const NoAccess = lazy(() => import('./AccessScreens').then((m) => ({ default: m.NoAccess })));
+const Unpaid = lazy(() => import('./AccessScreens').then((m) => ({ default: m.Unpaid })));
 const session = () => import('./session');
 
 const hasStoredSession = (): boolean => {
@@ -59,27 +62,14 @@ function useAccessChecks(signedIn: boolean): void {
 
 function Gate({ children }: { children: ReactNode }) {
   const memo = useAccount();
-  const [notice, setNotice] = useState<EmailReturn>(null);
   // Zmiana hasła przerwana przeładowaniem karty wraca do kroku „nowe hasło”, zamiast wpuścić do aplikacji.
   const [recovering, setRecovering] = useState(recoveryPending);
   useAccessChecks(memo !== null);
 
-  // Powrót z linku w mailu — tylko gdy adres go niesie (bez tego biblioteka się nie ładuje).
-  useEffect(() => {
-    if (!new URLSearchParams(window.location.search).has('konto')) return;
-    void session()
-      .then((s) => s.handleEmailReturn())
-      .then((r) => {
-        if (r === 'recovery') setRecovering(true);
-        setNotice(r);
-      });
-  }, []);
-
   if (recovering || !memo) {
     return (
       <Suspense fallback={null}>
-        {/* Klucz z komunikatu: powrót z linku dochodzi po pierwszym renderze, a ekran czyta go przy starcie. */}
-        <AuthScreens key={recovering ? 'recovery' : `auth-${notice ?? ''}`} notice={notice} recovering={recovering} onRecovered={() => setRecovering(false)} />
+        <AuthScreens recovering={recovering} onRecovering={() => setRecovering(true)} onRecovered={() => setRecovering(false)} />
       </Suspense>
     );
   }
@@ -97,7 +87,19 @@ function Gate({ children }: { children: ReactNode }) {
       </Suspense>
     );
   }
-  return <>{children}</>;
+  return <AfterSignIn>{children}</AfterSignIn>;
+}
+
+/**
+ * Po zalogowaniu `#` wskazuje jeszcze ekran konta (`#/rejestracja/kod`…). Zanim aplikacja
+ * przeczyta trasę, wraca adres sprzed logowania (zaproszenie od prowadzącego) albo strona główna.
+ */
+function AfterSignIn({ children }: { children: ReactNode }) {
+  const route = useAuthRoute();
+  useLayoutEffect(() => {
+    if (route) leaveAuthRoutes();
+  }, [route]);
+  return route ? null : <>{children}</>;
 }
 
 export function AccountGate({ children }: { children: ReactNode }) {

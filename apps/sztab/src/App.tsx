@@ -6,7 +6,8 @@ import { inviteState, listConnections, listInvites, unreadCounts } from './lib/d
 import { L } from './lib/labels';
 import { match, useLocation, useRedirect } from './lib/router';
 import { SessionProvider, useReady, useSession } from './session';
-import { MfaChallenge, NewPassword, ResetRequest, SignIn, SignUp } from './pages/Auth';
+import type { Session } from './session';
+import { AppAccount, MfaChallenge, NewPassword, ResetRequest, SignIn, SignUp } from './pages/Auth';
 import { Onboarding, Unlock } from './pages/Vault';
 import './pages/clients.css';
 
@@ -42,29 +43,31 @@ export function App() {
   );
 }
 
+/** Gdzie powinien być ktoś w danym stanie logowania; `null` — tu, gdzie jest. */
+function redirectFor(kind: Session['kind'], path: string): string | null {
+  const stay = (home: string) => (path === home ? null : home);
+  switch (kind) {
+    case 'loading':
+    case 'mfa':
+      return null;
+    case 'out':
+      return PUBLIC.includes(path) ? null : '/logowanie';
+    case 'member':
+      return stay('/konto-aplikacji');
+    case 'new':
+      return stay('/start');
+    case 'locked':
+      return stay('/sejf');
+    case 'ready':
+      return PUBLIC.includes(path) || ['/', '/start', '/sejf', '/konto-aplikacji'].includes(path) ? '/podopieczni' : null;
+  }
+}
+
 function Gate() {
   const { session } = useSession();
   const { path } = useLocation();
 
-  const isPublic = PUBLIC.includes(path);
-  const redirect =
-    session.kind === 'loading' || session.kind === 'mfa'
-      ? null
-      : session.kind === 'out'
-        ? isPublic
-          ? null
-          : '/logowanie'
-        : session.kind === 'new'
-          ? path === '/start'
-            ? null
-            : '/start'
-          : session.kind === 'locked'
-            ? path === '/sejf'
-              ? null
-              : '/sejf'
-            : isPublic || path === '/' || path === '/start' || path === '/sejf'
-              ? '/podopieczni'
-              : null;
+  const redirect = redirectFor(session.kind, path);
   // Strona nowego hasła działa z sesją odzyskiwania — nie przekierowujemy z niej nigdzie.
   useRedirect(path === '/haslo/nowe' ? null : redirect);
 
@@ -76,6 +79,7 @@ function Gate() {
     return <SignIn />;
   }
   if (session.kind === 'mfa') return <MfaChallenge />;
+  if (session.kind === 'member') return <AppAccount email={session.user.email ?? ''} />;
   if (session.kind === 'new') return <Onboarding />;
   if (session.kind === 'locked') return <Unlock />;
   return <Shell path={path} />;

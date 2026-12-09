@@ -21,7 +21,7 @@ npm run sztab                               # http://localhost:5190
 npm run dev -- --port 5174                  # GYM TRACKER z tej gałęzi — tu prowadzą linki zaproszeń
 ```
 
-Maile (potwierdzenie konta, reset hasła, link logowania) trafiają do skrzynki testowej Supabase:
+Maile z kodem (potwierdzenie konta, reset hasła) trafiają do skrzynki testowej Supabase:
 <http://127.0.0.1:54324>.
 
 Bez telefonu: `npx tsx apps/sztab/scripts/demo-client.ts '<link zaproszenia>'` przyjmuje
@@ -146,17 +146,21 @@ src/
   components/          wspólne elementy, kreatory (trening, plan, cele, badania, zalecenie, formularz,
                        nawyki, jadłospis, program), uruchomienie programu, widok do druku, QR
 supabase/
-  config.toml          lokalny Supabase: potwierdzenie maila, hasło od 10 znaków, MFA TOTP
+  config.toml          lokalny Supabase: potwierdzenie maila kodem, hasło od 10 znaków, MFA TOTP
+  templates/           maile z samym kodem (potwierdzenie, zmiana hasła) — wspólne z aplikacją
   migrations/          schemat, RLS i funkcje RPC dla telefonu
 test/
   logic.test.ts        pulpit, sejf, wysyłka, skróty (jsdom, IndexedDB w pamięci)
   db/rpc.test.ts       baza na żywo: zaproszenia, paczki, zalecenia, zgoda, zakończenie, usunięcie konta
   db/features.test.ts  baza na żywo: harmonogram, wiadomości, zdjęcia, wizyty, uprawnienia nowych tabel
+  auth.test.tsx        rejestracja i logowanie specjalisty kodem z maila, konto z aplikacji w Sztabie
+  auth-config.test.ts  ustawienia logowania produkcji zgodne z ekranami (długość kodu, szablony bez linków)
   notify*.test.ts(x)   powiadomienia: zapytanie do serwera aplikacji, kiedy i co wysyłają funkcje danych, ekrany
   *.test.ts(x)         formularze, nawyki i jadłospis, realizacja, „Do przejrzenia”, harmonogram, druk,
                        wiadomości, zdjęcia, kalendarz, MFA
 scripts/demo-client.ts telefon demo do sprawdzania pulpitu
 scripts/seed.ts        prowadzący z sejfem i dwa telefony z danymi — do sprawdzania ekranów
+scripts/auth-config.ts ustawienia logowania produkcji z config.toml i szablonów (`npm run auth:config`)
 public/_headers        CSP i nagłówki bezpieczeństwa (Cloudflare Workers, pliki statyczne)
 wrangler.jsonc         Worker z plikami statycznymi: dist/, każda nieznana ścieżka → index.html (SPA)
 ```
@@ -164,11 +168,13 @@ wrangler.jsonc         Worker z plikami statycznymi: dist/, każda nieznana ści
 ## Wdrożenie
 
 1. **Supabase** (projekt w regionie Frankfurt): `npx supabase link --project-ref <ref>`,
-   `npx supabase db push --remote` (CLI 3 bez `--remote` celuje w lokalną bazę). W panelu:
-   Authentication → URL Configuration — adres Sztabu jako Site URL i `https://<adres>/**` w
-   Redirect URLs; włączone potwierdzanie maila, „Leaked password protection” (plan płatny),
-   minimum 10 znaków; własny SMTP do maili (wbudowany wysyła tylko do członków organizacji
-   Supabase, ok. 2 maile na godzinę).
+   `npx supabase db push --remote` (CLI 3 bez `--remote` celuje w lokalną bazę). Ustawienia
+   logowania (tematy i szablony maili z samym kodem, kod 6-cyfrowy ważny godzinę, potwierdzanie
+   maila, minimum 10 znaków, własny SMTP z `SMTP_*` w `~/.env`) przenosi z `supabase/config.toml`
+   i `supabase/templates/` skrypt: `npm run auth:config -w @gymtracker/sztab` (podgląd),
+   `… -- --apply` (zapis). Bez własnego SMTP wbudowana poczta wysyła tylko do członków organizacji
+   Supabase, ok. 2 maile na godzinę. W panelu: adres Sztabu jako Site URL (Google), „Leaked password
+   protection” (plan płatny).
 2. **Google** (opcjonalnie): klient OAuth w Google Cloud, wpisany w Authentication → Providers →
    Google; w buildzie `VITE_SZTAB_GOOGLE=1`.
 3. **Hosting** (Cloudflare Workers, pliki statyczne — `wrangler.jsonc`): zmienne buildu w
