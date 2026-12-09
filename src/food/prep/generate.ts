@@ -141,6 +141,9 @@ function contextOf(input: GenerateInput): { pool: PlanRecipe[]; ctx: SelectConte
     cooking: settings.cooking,
     dayKcal,
     carbLimited: dayTargets[0]?.targets.carbs.max != null,
+    proteinShare:
+      dayTargets.reduce((sum, d) => sum + (d.targets.protein.target * 4) / Math.max(1, d.targets.kcal), 0) /
+      Math.max(1, dayTargets.length),
     favorites: input.favorites ?? new Set(),
     avoid: new Set(settings.avoid),
     seed: settings.seed,
@@ -160,12 +163,50 @@ function missingMessage(missing: Role[], input: GenerateInput): string {
   return T.missing(what, style, T.tips(tips as string[]));
 }
 
+/** The diary calls a day "ponad cel" beyond +5 % and "za mało" well under: a plan keeps every day between. */
+const ENERGY_LOW = -0.07;
+const ENERGY_HIGH = 0.05;
+/** How many seeds a plan may try before it settles for the closest one. */
+const SEED_TRIES = 16;
+
+/** The day of a plan furthest from its energy goal, as a share of the goal (0 when every day is dead on). */
+function worstEnergyMiss(plan: PrepPlan): number {
+  let worst = 0;
+  for (const { date, targets } of plan.dayTargets) {
+    const kcal = plan.meals.filter((m) => m.date === date).reduce((sum, m) => sum + m.total.kcal, 0);
+    const miss = (kcal - targets.kcal) / Math.max(1, targets.kcal);
+    const outside = miss < ENERGY_LOW ? ENERGY_LOW - miss : miss > ENERGY_HIGH ? miss - ENERGY_HIGH : 0;
+    worst = Math.max(worst, outside);
+  }
+  return worst;
+}
+
 /**
- * A plan from its settings and the day targets: the basket's recipes, the choices (or the given
+ * A plan from its settings and the day targets. The recipes are picked at random among the best
+ * (a seed), and a style with a hard limit (keto's carbohydrates) can end with dishes that cannot be
+ * sized up to a big day. So when the picks leave a day outside the energy band, the next seeds are
+ * tried and the plan that misses least is kept: the same seed still gives the same plan, and the
+ * plan says the seed it came from. Given choices are never re-picked.
+ */
+export function generatePlan(input: GenerateInput): GenerateResult {
+  const first = generateOnce(input);
+  if (input.choices || !first.ok || worstEnergyMiss(first.plan) === 0) return first;
+  let best = { result: first, miss: worstEnergyMiss(first.plan) };
+  for (let i = 1; i < SEED_TRIES && best.miss > 0; i++) {
+    const tried = generateOnce({ ...input, settings: { ...input.settings, seed: input.settings.seed + i } });
+    if (!tried.ok) continue;
+    const miss = worstEnergyMiss(tried.plan);
+    if (miss < best.miss) best = { result: tried, miss };
+  }
+  return best.result;
+}
+
+/**
+ * One attempt at a plan from its settings and the day targets: the basket's recipes, the choices (or the given
  * ones), the meals of every day with portions and sides, the batches of the cooking days and the
  * shopping list - all as one snapshot.
  */
-export function generatePlan(input: GenerateInput): GenerateResult {
+function generateOnce(input: GenerateInput): GenerateResult {
   const { settings, dayTargets, index, dict } = input;
   const { pool, ctx } = contextOf(input);
   const selection = input.choices ? { choices: input.choices, missing: [] as Role[] } : selectRecipes(ctx);

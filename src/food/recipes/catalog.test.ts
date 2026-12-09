@@ -53,7 +53,7 @@ describe('catalog', () => {
   });
 
   test("a dietitian's recipe links its page on that dietitian's site, over https, named by the domain", () => {
-    const fromDietitians = RECIPES.filter((r) => r.inspiredBy?.site);
+    const fromDietitians = RECIPES.filter((r) => r.inspiredBy?.site && r.inspiredBy.site !== 'instagram.com');
     expect(fromDietitians.length).toBeGreaterThanOrEqual(38);
     const sites = new Set<string>();
     for (const { id, inspiredBy } of fromDietitians) {
@@ -70,6 +70,19 @@ describe('catalog', () => {
     expect(sites.size).toBe(2);
     // One dish, one card: the same page is never the source of two recipes.
     expect(new Set(fromDietitians.map((r) => r.inspiredBy!.url)).size).toBe(fromDietitians.length);
+  });
+
+  test('an Instagram recipe links its post on instagram.com over https, one dish per post URL', () => {
+    const fromInstagram = RECIPES.filter((r) => r.inspiredBy?.site === 'instagram.com');
+    expect(fromInstagram.length).toBeGreaterThan(0);
+    for (const { id, inspiredBy } of fromInstagram) {
+      const url = new URL(inspiredBy!.url);
+      expect(url.protocol, id).toBe('https:');
+      expect(url.hostname, id).toBe('www.instagram.com');
+      expect(url.pathname, id).toMatch(/^\/(p|reel)\/[A-Za-z0-9_-]+\/$/);
+      expect(inspiredBy!.title.trim(), id).not.toBe('');
+      expect(id, id).toMatch(/^ig-/);
+    }
   });
 
   test('a recipe that is not a gotowiec still meets THE RULE, a gotowiec the protein floor', () => {

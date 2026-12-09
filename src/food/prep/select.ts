@@ -54,6 +54,8 @@ export interface SelectContext {
   dayKcal: number;
   /** The style caps carbohydrates (keto, low carb): the best-fitting recipes go first whenever there are enough. */
   carbLimited: boolean;
+  /** The share of a day's energy its protein target is (0-1), averaged over the plan. */
+  proteinShare?: number;
   /** Starred recipes (ids). */
   favorites: ReadonlySet<string>;
   /** Never chosen (swapped out of this plan). */
@@ -93,7 +95,11 @@ export function scoreFor(r: PlanRecipe, role: Role, ctx: SelectContext, chosen: 
   const kcal = Math.max(1, r.perServing.kcal);
   // Under a carb limit an "ok" recipe is what breaks the limit: it comes only when the best are used up.
   const fit = r.fit.level === 'great' ? 1 : ctx.carbLimited ? -0.2 : 0.4;
-  const density = Math.min(1, (r.perServing.protein * 4) / kcal / 0.5);
+  // Protein per kcal counts up to half the energy - but under a carb limit the day's energy has to come
+  // from fat, and a dish richer in protein than the day's own target share cannot be sized up to a big
+  // day without crowding the fat out (and the plan ends well under its energy goal).
+  const densityCap = ctx.carbLimited && ctx.proteinShare ? Math.max(0.2, 1.6 * ctx.proteinShare) : 0.5;
+  const density = Math.min(1, (r.perServing.protein * 4) / kcal / densityCap);
   const size = 1 - Math.min(1, Math.abs(Math.log(slotKcal(role, ctx) / kcal)) / Math.log(2.5));
   const quick = isBoxRole(role) ? 0 : 0.3 * (1 - Math.min(1, r.recipe.minutes / FRESH_MINUTES[role]));
   const favorite = ctx.favorites.has(r.recipe.id) ? 0.3 : 0;

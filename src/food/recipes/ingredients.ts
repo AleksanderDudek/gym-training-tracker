@@ -923,6 +923,189 @@ const DEFINITIONS = {
     role: 'pantry',
     typical: { kcal: 660, protein: 6.9, carbs: 6.4, fat: 64.5 },
   },
+  // Added with the Instagram recipes (2026-12-09): the shelf items those posts name most. Typical
+  // values are label averages per 100 g; a matcher is written only where one shelf product is the
+  // thing (a "light" spread, a yellow cheese), and bounds keep the full-fat version out.
+  lightMayo: {
+    id: 'lightMayo',
+    label: say('Majonez light', 'Light mayonnaise'),
+    role: 'staple',
+    typical: { kcal: 300, protein: 0.5, carbs: 6, fat: 30 },
+    match: (p) =>
+      /\bmajonez\w*/.test(nameOf(p)) &&
+      !/\b(sos\w*|salatk\w*|dip|czosnk\w*)\b/.test(nameOf(p)) &&
+      within(p, { fat: [8, 40], protein: [0, 3], kcal: [90, 380] }),
+  },
+  butter: {
+    id: 'butter',
+    label: say('Masło', 'Butter'),
+    role: 'staple',
+    typical: { kcal: 735, protein: 0.7, carbs: 0.7, fat: 81 },
+    match: (p) =>
+      /\bmaslo\b|\bbutter\b/.test(nameOf(p)) &&
+      !/\b(orzech\w*|kakao\w*|shea|peanut|sredniozwarte\w*)\b/.test(nameOf(p)) &&
+      within(p, { fat: [78, 84], protein: [0, 1.5], carbs: [0, 1.5] }),
+  },
+  peanutButter: {
+    id: 'peanutButter',
+    label: say('Masło orzechowe', 'Peanut butter'),
+    role: 'staple',
+    typical: { kcal: 600, protein: 25, carbs: 14, fat: 50 },
+    match: (p) =>
+      /\bmaslo orzechow\w*|\bpeanut butter\b/.test(nameOf(p)) &&
+      !/\b(proszek|powder|czekolad\w*|chocolate)\b/.test(nameOf(p)) &&
+      within(p, { protein: [20, 32], fat: [40, 58], carbs: [4, 24] }),
+  },
+  darkChocolate: {
+    id: 'darkChocolate',
+    label: say('Gorzka czekolada (70%)', 'Dark chocolate (70%)'),
+    role: 'staple',
+    typical: { kcal: 560, protein: 8, carbs: 33, fat: 40 },
+    match: (p) =>
+      /\bczekolad\w* gorzk\w*|\bgorzk\w* czekolad\w*|\bdark chocolate\b/.test(nameOf(p)) &&
+      within(p, { fat: [30, 50], protein: [5, 12], carbs: [20, 45] }),
+  },
+  ketchup: {
+    id: 'ketchup',
+    label: say('Ketchup', 'Ketchup'),
+    role: 'staple',
+    typical: { kcal: 110, protein: 1.2, carbs: 25, fat: 0.2 },
+  },
+  cheeseLight: {
+    id: 'cheeseLight',
+    label: say('Ser żółty light lub proteinowy', 'Light or high-protein hard cheese'),
+    role: 'staple',
+    typical: { kcal: 200, protein: 30, carbs: 1, fat: 8 },
+    // A hard cheese by its numbers: protein-heavy and low in fat; full-fat gouda and processed cheese stay out.
+    match: (p) =>
+      /\b(ser|plastry|plasterki|wiorki|gouda|edam|cheddar|piorko)\b/.test(nameOf(p)) &&
+      !/\b(topion\w*|twarogow\w*|serek|pizza|pesto|sos\w*|krem\w*|feta|mozzarell\w*|wegansk\w*)\b/.test(nameOf(p)) &&
+      within(p, { protein: [26, 38], fat: [3, 15], carbs: [0, 3] }),
+  },
+  creamCheeseLight: {
+    id: 'creamCheeseLight',
+    label: say('Serek śmietankowy light', 'Light cream cheese'),
+    role: 'staple',
+    typical: { kcal: 140, protein: 8, carbs: 4.5, fat: 10.5 },
+    match: (p) =>
+      /\b(serek|philadelphia|almette|hochland|bieluch|boursin)\b/.test(nameOf(p)) &&
+      !/\b(wiejski|homogenizowan\w*|waniliow\w*|skyr|twarogow\w*|topion\w*)\b/.test(nameOf(p)) &&
+      within(p, { protein: [6, 12], fat: [4, 14], carbs: [0, 6], kcal: [90, 190] }),
+  },
+  cornCanned: {
+    id: 'cornCanned',
+    label: say('Kukurydza z puszki', 'Canned sweetcorn'),
+    role: 'staple',
+    typical: { kcal: 83, protein: 2.5, carbs: 15, fat: 1 },
+  },
+  honey: {
+    id: 'honey',
+    label: say('Miód', 'Honey'),
+    role: 'pantry',
+    typical: { kcal: 304, protein: 0.3, carbs: 82, fat: 0 },
+  },
+  ricotta: {
+    id: 'ricotta',
+    label: say('Ricotta', 'Ricotta'),
+    role: 'staple',
+    typical: { kcal: 160, protein: 11, carbs: 3, fat: 11 },
+  },
+  bbqSauce: {
+    id: 'bbqSauce',
+    label: say('Sos BBQ', 'BBQ sauce'),
+    role: 'staple',
+    typical: { kcal: 135, protein: 1, carbs: 31, fat: 0.5 },
+  },
+  soySauce: {
+    id: 'soySauce',
+    label: say('Sos sojowy', 'Soy sauce'),
+    role: 'pantry',
+    typical: { kcal: 55, protein: 8, carbs: 5, fat: 0 },
+  },
+  sweetChili: {
+    id: 'sweetChili',
+    label: say('Sos sweet chilli', 'Sweet chilli sauce'),
+    role: 'staple',
+    typical: { kcal: 190, protein: 0.3, carbs: 45, fat: 0.1 },
+  },
+  cheddar: {
+    id: 'cheddar',
+    label: say('Ser cheddar', 'Cheddar'),
+    role: 'staple',
+    typical: { kcal: 400, protein: 25, carbs: 1, fat: 33 },
+  },
+  gnocchi: {
+    id: 'gnocchi',
+    label: say('Gnocchi', 'Gnocchi'),
+    role: 'staple',
+    typical: { kcal: 150, protein: 3.5, carbs: 32, fat: 0.5 },
+  },
+  chia: {
+    id: 'chia',
+    label: say('Nasiona chia', 'Chia seeds'),
+    role: 'pantry',
+    typical: { kcal: 486, protein: 17, carbs: 42, fat: 31 },
+  },
+  tomatoPaste: {
+    id: 'tomatoPaste',
+    label: say('Koncentrat pomidorowy', 'Tomato paste'),
+    role: 'staple',
+    typical: { kcal: 90, protein: 4.5, carbs: 16, fat: 0.5 },
+  },
+  chickpeasCanned: {
+    id: 'chickpeasCanned',
+    label: say('Ciecierzyca z puszki', 'Canned chickpeas'),
+    role: 'staple',
+    typical: { kcal: 120, protein: 7, carbs: 18, fat: 2.5 },
+  },
+  turkeyBacon: {
+    id: 'turkeyBacon',
+    label: say('Bekon z indyka lub chudy bekon', 'Turkey or lean bacon'),
+    role: 'staple',
+    typical: { kcal: 200, protein: 17, carbs: 1.5, fat: 14 },
+  },
+  ricePaper: {
+    id: 'ricePaper',
+    label: say('Papier ryżowy', 'Rice paper'),
+    role: 'staple',
+    typical: { kcal: 335, protein: 0.7, carbs: 80, fat: 0.3 },
+  },
+  almondMilk: {
+    id: 'almondMilk',
+    label: say('Mleko migdałowe bez cukru', 'Unsweetened almond milk'),
+    role: 'staple',
+    typical: { kcal: 15, protein: 0.6, carbs: 0.3, fat: 1.2 },
+  },
+  sundriedTomato: {
+    id: 'sundriedTomato',
+    label: say('Suszone pomidory', 'Sun-dried tomatoes'),
+    role: 'staple',
+    typical: { kcal: 260, protein: 14, carbs: 43, fat: 3 },
+  },
+  groundBeefLean: {
+    id: 'groundBeefLean',
+    label: say('Mielona wołowina 93%', 'Lean ground beef (93%)'),
+    role: 'staple',
+    typical: { kcal: 152, protein: 21.4, carbs: 0, fat: 7 },
+  },
+  wheatGluten: {
+    id: 'wheatGluten',
+    label: say('Gluten pszenny (vital wheat gluten)', 'Vital wheat gluten'),
+    role: 'pantry',
+    typical: { kcal: 370, protein: 75, carbs: 14, fat: 2 },
+  },
+  dates: {
+    id: 'dates',
+    label: say('Daktyle', 'Dates'),
+    role: 'staple',
+    typical: { kcal: 280, protein: 2.5, carbs: 75, fat: 0.4 },
+  },
+  cream: {
+    id: 'cream',
+    label: say('Śmietanka 30%', 'Single cream (30%)'),
+    role: 'staple',
+    typical: { kcal: 290, protein: 2, carbs: 3, fat: 30 },
+  },
 } satisfies Record<string, IngredientDef>;
 
 /** An ingredient a recipe can name: a typo in the catalog is a type error, not a crash. */
