@@ -1808,6 +1808,24 @@ nie gubi, a trening skończony w połowie ćwiczenia zapisuje serie, które napr
 jej koniec jako chwila, a nie licznik. Ekran w trakcie sesji nie gaśnie (Screen Wake Lock),
 a koniec przerwy telefon sygnalizuje dwoma piknięciami i wibracją (iPhone ze stron nie wibruje).
 
+**Małpie okrzyki.** Po każdej skończonej części treningu małpy dopingują krótkim okrzykiem, a gdy
+ta część kończy cały trening — wielkim finałem (pohukiwanie szympansów narastające do kulminacji,
+śpiew gibona). „Zamknij trening” przed końcem planu też gra finał, ale nigdy drugi raz. Koniec
+części to ten sam koniec, który trafia do dziennika, więc okrzyk pada tak samo w prowadzeniu i
+w liście, po ostatniej serii i po pominięciu reszty części; otwarcie aplikacji w środku treningu
+nie krzyczy wstecz, a cofnięcie i ponowny zapis tej samej części — drugi raz. Okrzyki idą z worka:
+każdy raz, zanim któryś padnie znów, i nigdy dwa razy pod rząd. Grają przez ten sam kontekst
+Web Audio co piknięcia (iPhone gra je bez stuknięcia, przycisk wyciszenia je ucisza), leżą
+w instalacji aplikacji (0,5 MB — siłownia w piwnicy bez zasięgu), a włącza je i wyłącza
+Ustawienia → „Małpie okrzyki” z odsłuchem albo pole na ekranie „Zaczynam”.
+
+Dźwięki: 13 fragmentów 9 nagrań z wyników „monkey” na
+[Pixabay](https://pixabay.com/sound-effects/search/monkey/) — tych z podpisem „freesound_community”,
+pobranych z oryginału na Freesound (**CC0**, domena publiczna). Pominięte nagrania oznaczone jako
+wygenerowane przez AI, człowiek udający małpę, przesterowane i z pogłosem. Rejestr z wyciętymi
+fragmentami i źródłami: `src/cheerClips.ts`; pliki odtwarza `npm run sounds:cheers` (ffmpeg:
+wycięcie, filtr, wyciszenie brzegów, jeden poziom głośności).
+
 **Ile trwa przerwa.** Punkt wyjścia to rodzaj pracy, za ACSM: ciężkie wielostawowe 2 minuty,
 izolacje i ciężar ciała krócej, balistyka najkrócej; para na zmianę ma 75 s między
 partnerami. Trening może podać własną przerwę — „3 serie, 2 minuty przerwy” od trenera
@@ -2141,6 +2159,9 @@ src/
   api.ts                    adres serwera aplikacji z buildu (`VITE_API_URL`)
   push.ts                   przypomnienia w przeglądarce: zgoda, subskrypcja Web Push, wysyłka listy
   coach.ts                  ekran, który nie gaśnie w trakcie sesji (Wake Lock), i sygnał końca przerwy
+  cheers.ts                 małpie okrzyki: worek bez powtórek, wczytanie z wyprzedzeniem, Web Audio, finał raz na sesję
+  cheerClips.ts             rejestr okrzyków: rodzaj, wycięty fragment, nagranie na Freesound (CC0) i jego strona na Pixabay
+  useCheers.ts              hook App: koniec części → okrzyk, koniec treningu → finał (`engine/cheerMoments.ts`)
   trail.ts                  ślad wizyty: ekrany, stuknięcia, błędy, czas — tylko w pamięci
   trail.test.ts             4 testy kolejności, maskowania liczb, limitu i czasu aktywnego
   feedback.ts               wiadomość do autora: kontekst, zrzut ekranu, obraz z galerii, wysyłka

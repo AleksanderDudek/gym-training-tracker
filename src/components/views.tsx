@@ -34,6 +34,8 @@ import type { PhonePull } from '../phone';
 import { SupportLine } from './Support';
 import { ContactLinks } from './Contact';
 import { Segmented } from './ui';
+import { previewCheer } from '../cheers';
+import { unlockSound } from '../coach';
 import { text } from '../i18n';
 import type { AppState, EffortKey, ExerciseId, ReadyKey, ReminderPrefs, SetResult, Workout } from '../types';
 
@@ -77,6 +79,10 @@ const T = text({
       </>
     ) as ReactNode,
     clockHint: 'Liczy się zawsze — przełącznik tylko pokazuje albo chowa licznik.',
+    cheers: 'Małpie okrzyki',
+    cheersText: 'Po każdej skończonej części treningu małpy dopingują, a na koniec treningu robią wielki finał.',
+    cheersListen: 'Posłuchaj',
+    cheersHint: 'Grają jak sygnał końca przerwy: przycisk wyciszenia w iPhonie je ucisza.',
     feedback: 'Uwagi i błędy',
     feedbackText: (
       <>
@@ -225,6 +231,10 @@ const T = text({
       <>During a session the bar at the top shows how long your workout has been going — from the start to the finish.</>
     ),
     clockHint: 'It always counts — the switch only shows or hides the timer.',
+    cheers: 'Monkey cheers',
+    cheersText: 'After every finished part of the workout the monkeys cheer you on, and at the end of the workout they put on a grand finale.',
+    cheersListen: 'Listen',
+    cheersHint: 'They play like the end-of-rest signal: the iPhone silent switch mutes them.',
     feedback: 'Feedback and bugs',
     feedbackText: (
       <>
@@ -515,11 +525,14 @@ export function SettingsView({
   onToast,
   onFeedback,
   onClockPref,
+  onCheersPref,
 }: {
   state: AppState;
   onFeedback?: (() => void) | undefined;
   /** Licznik czasu treningu w pasku: pokazany albo schowany. */
   onClockPref: (on: boolean) => void;
+  /** Małpie okrzyki po części i na koniec treningu: włączone albo wyłączone. */
+  onCheersPref: (on: boolean) => void;
   onReminders: (p: ReminderPrefs) => void;
   onWatchSync: () => Promise<PullResult>;
   onPhoneSync: () => Promise<PhonePull>;
@@ -569,6 +582,29 @@ export function SettingsView({
           onChange={(v) => onClockPref(v === 'on')}
         />
         <p className="hint">{T.clockHint}</p>
+      </div>
+
+      <div className="grp">
+        <h2>{T.cheers}</h2>
+        <p className="tight">{T.cheersText}</p>
+        <Segmented
+          label={T.cheers}
+          options={ON_OFF}
+          value={state.cfg.cheers === false ? 'off' : 'on'}
+          onChange={(v) => onCheersPref(v === 'on')}
+        />
+        <button
+          className="btn ghost sm"
+          style={{ marginTop: 10 }}
+          onClick={() => {
+            // Odsłuch prosto ze stuknięcia: kontekst dźwięku rusza teraz, okrzyk gra, gdy plik dojdzie.
+            unlockSound();
+            previewCheer();
+          }}
+        >
+          {T.cheersListen}
+        </button>
+        <p className="hint">{T.cheersHint}</p>
       </div>
 
       {onFeedback && (

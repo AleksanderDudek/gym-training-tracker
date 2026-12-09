@@ -88,6 +88,9 @@ import {
   validLogTime,
 } from './engine/clock';
 import { formatClock } from './components/Timer';
+import { cheer, finaleDone, markFinale } from './cheers';
+import { useCheers } from './useCheers';
+import { unlockSound } from './coach';
 import { GuidedSession } from './components/Guided';
 import { PromoPage } from './components/Promo';
 import { HealthPage } from './components/Health';
@@ -1013,6 +1016,9 @@ export default function App() {
     };
   }, [ready, training, logCount]);
 
+  // Małpie okrzyki po każdej części i na koniec treningu — przed `return` niżej: hook woła się zawsze.
+  useCheers(state);
+
   if (!state) return <div className="empty">{pick(LOADING, daySeed())}</div>;
 
   // Cztery zakładki aplikacji renderują się po staremu; atlas i podstrony ćwiczeń mają własne gałęzie.
@@ -1024,6 +1030,7 @@ export default function App() {
   const swap = state.session?.swap;
   const current =
     planned && swap ? { ...planned, items: planned.items.map((i) => ({ ...i, ex: swap[i.ex] ?? i.ex })) } : planned;
+
   // Co wypada dziś według planu — razem z terminem zaległym, ale wciąż do nadrobienia.
   const snap = snapshot(state);
   const todayPlan: TodayPlan = (() => {
@@ -1115,6 +1122,8 @@ export default function App() {
   };
 
   const saveExercise = (id: ExerciseId, rows: SetResult[], effort: EffortKey) => {
+    // Widok listy nie ma „Zaczynam”: dźwięk okrzyków odblokowuje zapis ćwiczenia.
+    unlockSound();
     const next = clone(state);
     const now = Date.now();
     next.session!.res[id] = { rows, effort };
@@ -1139,6 +1148,8 @@ export default function App() {
   };
 
   const skipExercise = (id: ExerciseId) => {
+    // Pominięcie reszty części też ją kończy — okrzyk potrzebuje dźwięku odblokowanego tym stuknięciem.
+    unlockSound();
     const next = clone(state);
     const s = next.session!;
     const now = Date.now();
@@ -1246,6 +1257,12 @@ export default function App() {
   const setClockPref = (on: boolean) => {
     const next = clone(state);
     next.cfg.clock = on;
+    commit(next);
+  };
+
+  const setCheersPref = (on: boolean) => {
+    const next = clone(state);
+    next.cfg.cheers = on;
     commit(next);
   };
 
@@ -1493,6 +1510,8 @@ export default function App() {
   };
 
   const finishSession = async () => {
+    // Stuknięcie „Zamknij trening” — dźwięk finału ma grać po pytaniach, więc odblokowany teraz.
+    unlockSound();
     const w = current!;
     const session = state.session!;
     // Serie z prowadzenia bez zamknięcia ćwiczenia też są wynikiem — trening skończony w połowie
@@ -1592,6 +1611,11 @@ export default function App() {
     const fresh = syncBadges(next, badgeCtx(next));
     commit(next);
     track('workout_finish', (state.cfg.view ?? 'guided') === 'guided' ? 'guided' : 'list');
+    // Finał, jeśli nie padł już po ostatniej części (trening zamknięty przed końcem planu).
+    if (state.cfg.cheers !== false && !finaleDone(session.started)) {
+      markFinale(session.started);
+      void cheer('finale');
+    }
     window.scrollTo({ top: 0 });
 
     const m = metrics(next);
@@ -2339,6 +2363,7 @@ export default function App() {
             onStartPart={startNextPart}
             onSkipPart={skipPart}
             onClockPref={setClockPref}
+            onCheersPref={setCheersPref}
             onLogSet={logSet}
             onUndo={undoLastSet}
             onEffort={rateExercise}
@@ -2444,6 +2469,7 @@ export default function App() {
           onPhoneSync={checkPhone}
           onToast={setToastMsg}
           onClockPref={setClockPref}
+          onCheersPref={setCheersPref}
           onIntro={() => setReplayIntro(true)}
           onInstall={installPlace ? showInstall : undefined}
           onWeights={setWeights}

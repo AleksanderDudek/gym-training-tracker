@@ -60,6 +60,7 @@ const T = text({
     howTo: (n: number) =>
       `${n} ${plural(n, ['seria', 'serie', 'serii'])}. Po każdej stuknij „Zrobione” — przerwa odliczy się sama, a telefon zapika, kiedy minie. Kolejną część zaczynasz stuknięciem „Start”, więc zegar zmierzy też przejścia między ćwiczeniami.`,
     showClock: 'Pokaż czas treningu w pasku',
+    showCheers: 'Małpie okrzyki po każdej części i na koniec',
     begin: 'Zaczynam',
     restOver: 'Przerwa minęła — czas na serię.',
     less: 'Mniej',
@@ -131,6 +132,7 @@ const T = text({
     howTo: (n: number) =>
       `${n} ${pluralEn(n, 'set', 'sets')}. After each one, tap “Done” — the rest counts down by itself and your phone beeps when it’s over. You start the next part by tapping “Start”, so the clock also times the changeovers between exercises.`,
     showClock: 'Show workout time in the bar',
+    showCheers: 'Monkey cheers after every part and at the end',
     begin: 'Let’s go',
     restOver: 'Rest’s over — time for your set.',
     less: 'Less',
@@ -192,6 +194,8 @@ interface Props {
   onSkipPart: (ids: ExerciseId[]) => void;
   /** Licznik czasu w pasku: pokazany albo schowany. */
   onClockPref: (on: boolean) => void;
+  /** Małpie okrzyki po części i na koniec treningu. */
+  onCheersPref: (on: boolean) => void;
   onLogSet: (id: ExerciseId, row: SetResult, of: number, rest: RestPlan | null) => void;
   onUndo: (id: ExerciseId) => void;
   onEffort: (id: ExerciseId, effort: EffortKey) => void;
@@ -395,7 +399,7 @@ function partLine(state: AppState, b: Block): string {
   return T.circuit(T.stations(b.ids.length), T.rounds(rounds));
 }
 
-function Start({ state, workout, onReady, onList, onBegin, onClockPref }: Props) {
+function Start({ state, workout, onReady, onList, onBegin, onClockPref, onCheersPref }: Props) {
   const session = state.session!;
   const steps = sessionSteps(state, workout);
   const blocks = blocksOf(workout.items);
@@ -432,6 +436,10 @@ function Start({ state, workout, onReady, onList, onBegin, onClockPref }: Props)
       <label className="check-row">
         <input type="checkbox" checked={state.cfg.clock !== false} onChange={(e) => onClockPref(e.target.checked)} />
         <span>{T.showClock}</span>
+      </label>
+      <label className="check-row">
+        <input type="checkbox" checked={state.cfg.cheers !== false} onChange={(e) => onCheersPref(e.target.checked)} />
+        <span>{T.showCheers}</span>
       </label>
       <button className="btn wide" onClick={onBegin}>
         {T.begin}
