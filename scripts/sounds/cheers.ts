@@ -9,7 +9,7 @@
  * Uruchomienie: `npm run sounds:cheers` (wymaga `ffmpeg` w PATH). Pliki spoza rejestru znikają.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CHEER_CLIPS } from '../../src/cheerClips';
@@ -39,7 +39,9 @@ async function source(c: CheerClip): Promise<string> {
   if (!url) throw new Error(`Freesound ${c.src.freesound}: brak podglądu HQ`);
   const audio = await fetch(url);
   if (!audio.ok) throw new Error(`${url}: HTTP ${audio.status}`);
-  writeFileSync(file, Buffer.from(await audio.arrayBuffer()));
+  // Przez plik tymczasowy — przerwane pobieranie nie zostawi uciętego źródła, które kolejne uruchomienia wzięłyby za gotowe.
+  writeFileSync(`${file}.part`, Buffer.from(await audio.arrayBuffer()));
+  renameSync(`${file}.part`, file);
   return file;
 }
 

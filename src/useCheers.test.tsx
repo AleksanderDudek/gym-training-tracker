@@ -9,16 +9,11 @@ import type { AppState } from './types';
 import { useCheers } from './useCheers';
 
 const cheers = vi.hoisted(() => ({
-  cheer: vi.fn(async () => undefined),
+  cheer: vi.fn(async () => true),
+  cheerFinale: vi.fn(async () => undefined),
   preloadCheers: vi.fn(),
-  finale: new Set<string>(),
 }));
-vi.mock('./cheers', () => ({
-  cheer: cheers.cheer,
-  preloadCheers: cheers.preloadCheers,
-  finaleDone: (s: string) => cheers.finale.has(s),
-  markFinale: (s: string) => cheers.finale.add(s),
-}));
+vi.mock('./cheers', () => cheers);
 
 const W = BUILTIN[0]!;
 const T0 = Date.parse('2026-12-09T18:00:00Z');
@@ -42,8 +37,8 @@ const blocks = (s: AppState) => [...new Set(sessionSteps(s, W).map((st) => st.bl
 
 beforeEach(() => {
   cheers.cheer.mockClear();
+  cheers.cheerFinale.mockClear();
   cheers.preloadCheers.mockClear();
-  cheers.finale.clear();
 });
 
 describe('małpie okrzyki w trakcie treningu', () => {
@@ -52,13 +47,14 @@ describe('małpie okrzyki w trakcie treningu', () => {
     const { rerender } = renderHook((s: AppState) => useCheers(s), { initialProps: state });
     expect(cheers.preloadCheers).toHaveBeenCalled();
     const all = blocks(state);
-    all.forEach((b, i) => {
+    all.forEach((b) => {
       state = finished(state, b);
       rerender(state);
-      expect(cheers.cheer).toHaveBeenLastCalledWith(i === all.length - 1 ? 'finale' : 'part');
     });
-    expect(cheers.cheer).toHaveBeenCalledTimes(all.length);
-    expect(cheers.finale.has(state.session!.started)).toBe(true);
+    expect(cheers.cheer).toHaveBeenCalledTimes(all.length - 1);
+    expect(cheers.cheer.mock.calls.every((c) => (c as unknown[])[0] === 'part')).toBe(true);
+    expect(cheers.cheerFinale).toHaveBeenCalledTimes(1);
+    expect(cheers.cheerFinale).toHaveBeenCalledWith(state.session!.started);
   });
 
   it('wyłączone w ustawieniach — cisza i nic nie wczytuje', () => {
@@ -68,6 +64,7 @@ describe('małpie okrzyki w trakcie treningu', () => {
     state = finished(state, 1);
     rerender(state);
     expect(cheers.cheer).not.toHaveBeenCalled();
+    expect(cheers.cheerFinale).not.toHaveBeenCalled();
     expect(cheers.preloadCheers).not.toHaveBeenCalled();
   });
 

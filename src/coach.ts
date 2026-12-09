@@ -32,11 +32,6 @@ export function audioContext(): AudioContext | null {
   return ctx;
 }
 
-/** Kontekst dźwięku, jeśli gra — odblokowany stuknięciem i nie wstrzymany (`cheers.ts`). */
-export function runningAudio(): AudioContext | null {
-  return ctx?.state === 'running' ? ctx : null;
-}
-
 let signalled: number | null = null;
 
 /**

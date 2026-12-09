@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { cheer, finaleDone, markFinale, preloadCheers } from './cheers';
+import { cheer, cheerFinale, preloadCheers } from './cheers';
 import { BUILTIN } from './data/exercises';
 import { cheerMoment, partsSnapshot } from './engine/cheerMoments';
 import type { PartsSnapshot } from './engine/cheerMoments';
@@ -39,11 +39,8 @@ export function useCheers(state: AppState | null): void {
     if (!moment) return;
     moment.blocks.forEach((b) => heard.current!.blocks.add(b));
     if (!on) return;
-    if (moment.kind === 'finale') {
-      if (finaleDone(s.started)) return;
-      markFinale(s.started);
-    }
-    void cheer(moment.kind);
+    if (moment.kind === 'finale') void cheerFinale(s.started);
+    else void cheer('part');
   }, [state, on]);
 
   // Następny okrzyk czeka zdekodowany od początku treningu (po „Zaczynam” albo pierwszym zapisie w liście).

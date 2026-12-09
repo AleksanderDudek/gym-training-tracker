@@ -60,6 +60,9 @@ głośności co 0,25 s (narastanie, kulminacja, cisze do cięcia) i liczba przes
 | 10 | **Pliki z oryginałów na Freesound (CC0), nie z Pixabay.** Źródło każdego fragmentu (Freesound i strona Pixabay) w `src/cheerClips.ts`, cięcia odtwarzalne `npm run sounds:cheers`; skrypt sprawdza CC0. | Pixabay blokuje pobieranie spoza przeglądarki; to te same nagrania, z czystszą licencją (bez warunku „nie jako samodzielny plik”). |
 | 11 | **Włączone domyślnie**, wyłącznik w Ustawieniach (z odsłuchem) i na ekranie „Zaczynam”; wibracja (Android) razem z dźwiękiem. | Prośba właściciela; na siłowni bez słuchawek ktoś może chcieć ciszy — wyłącznik tam, gdzie się o tym myśli. |
 | 12 | **13 okrzyków** (9 części + 4 finały), w zakresie 10–20. | Więcej czystych nagrań na liście nie było: reszta to AI, ambient, człowiek albo słaba jakość. Fragmenty jednego nagrania się nie nakładają (test). |
+| 13 | **Okrzyk czeka do 0,3 s, aż dźwięk wznowiony tym samym stuknięciem ruszy** (pierwszy zapis w liście, odsłuch w Ustawieniach, iPhone po powrocie z tła); plik wczytuje się w tym czasie. Okrzyk, który nie zagrał, zostaje w worku. | Z przeglądu: `resume()` jest asynchroniczne, a okrzyk pada w efekcie po tym samym stuknięciu — bez czekania pierwszy okrzyk w liście przepadał. |
+| 14 | **Finał zapamiętany dopiero, gdy zagrał; jeden finał naraz** (`cheerFinale`). | Z przeglądu: finał oznaczony przed zagraniem, a niezagrany, nie wracał przy „Zamknij trening”. |
+| 15 | **W pamięci tylko następny okrzyk każdego rodzaju;** zagrany zwalnia bufor. Pusty worek losuje się już przy wczytywaniu z wyprzedzeniem. | Zdekodowany dźwięk to ~176 KB/s — cały zestaw trzymany naraz to ~10 MB na telefonie w trakcie treningu. |
 
 ## Testy
 
@@ -68,12 +71,16 @@ głośności co 0,25 s (narastanie, kulminacja, cisze do cięcia) i liczba przes
   i w innej sesji.
 - `cheers.test.ts`: worek (każdy raz, bez powtórki na styku), stary okrzyk znika z worka, plik
   części/finału, wibracje, zatrzymanie poprzedniego, bez dźwięku — tylko wibracja, plik 404 — cisza,
-  wczytanie z wyprzedzeniem, finał raz na sesję.
+  zepsuty zapis worka, wczytanie z wyprzedzeniem (jeden na rodzaj), dźwięk wznawiany tym samym
+  stuknięciem — gra, dźwięk, który nie ruszył — okrzyk zostaje w worku, finał raz na sesję, finał
+  niezagrany gra przy zamknięciu, dwa finały naraz — jeden.
 - `useCheers.test.tsx`: cały trening (okrzyk po każdej części, finał raz), wyłączone w ustawieniach,
   otwarcie w środku, cofnięcie, stan w trakcie wczytywania.
 - `cheerClips.test.ts`: plik dla każdego okrzyku i nic ponad rejestr, 10–20 okrzyków, długości,
   rozmiar, fragmenty bez nakładania, źródła.
-- Mutacje (finał zamieniony na okrzyk części, usunięta ochrona styku worków) łapane przez testy.
+- Mutacje (finał zamieniony na okrzyk części, usunięta ochrona styku worków, bez czekania na
+  wznowienie, finał oznaczany przed zagraniem, okrzyk wyjmowany z worka przed startem dźwięku)
+  łapane przez testy.
 - Przeglądarka (Playwright, zbudowana aplikacja z service workerem): cały „Trening A” w prowadzeniu —
   4 różne okrzyki po częściach 1–4, finał po 5., „Zamknij trening” bez drugiego finału; widok listy —
   okrzyk po zapisie ćwiczenia kończącego część; „Posłuchaj” w Ustawieniach; 13 plików w precache.

@@ -88,7 +88,7 @@ import {
   validLogTime,
 } from './engine/clock';
 import { formatClock } from './components/Timer';
-import { cheer, finaleDone, markFinale } from './cheers';
+import { cheerFinale } from './cheers';
 import { useCheers } from './useCheers';
 import { unlockSound } from './coach';
 import { GuidedSession } from './components/Guided';
@@ -1612,10 +1612,7 @@ export default function App() {
     commit(next);
     track('workout_finish', (state.cfg.view ?? 'guided') === 'guided' ? 'guided' : 'list');
     // Finał, jeśli nie padł już po ostatniej części (trening zamknięty przed końcem planu).
-    if (state.cfg.cheers !== false && !finaleDone(session.started)) {
-      markFinale(session.started);
-      void cheer('finale');
-    }
+    if (state.cfg.cheers !== false) void cheerFinale(session.started);
     window.scrollTo({ top: 0 });
 
     const m = metrics(next);

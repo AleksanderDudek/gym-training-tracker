@@ -3,24 +3,29 @@
  *
  * - **Dźwięk** — przez kontekst Web Audio z `coach.ts`, ten sam co sygnał końca przerwy. Odblokowany
  *   stuknięciem („Zaczynam”, „Zrobione”, zapis w liście) gra potem bez stuknięcia — także na iPhonie,
- *   gdzie zwykły `<audio>` poza stuknięciem milczy. Przycisk wyciszenia iPhone'a ucisza go jak
- *   każdy dźwięk strony.
+ *   gdzie zwykły `<audio>` poza stuknięciem milczy. Wznowienie po stuknięciu trwa chwilę, więc
+ *   okrzyk z tego samego stuknięcia na nie czeka. Przycisk wyciszenia iPhone'a ucisza go jak każdy
+ *   dźwięk strony.
  * - **Kolejność** — worek: każdy okrzyk raz, zanim któryś padnie znów, i nigdy dwa razy pod rząd
- *   (też na styku worków). Worek przechodzi na następny trening (`localStorage`).
- * - **Bez opóźnień** — następny okrzyk każdego rodzaju czeka zdekodowany. Plik, który nie przyszedł
- *   w ciągu chwili (słaby zasięg, pierwsze uruchomienie), przepada: okrzyk po kilku sekundach
- *   brzmiałby jak pomyłka, a nie nagroda.
+ *   (też na styku worków). Worek przechodzi na następny trening (`localStorage`). Okrzyk, który nie
+ *   zagrał, bo dźwięk był wyłączony, zostaje w worku na następny raz.
+ * - **Bez opóźnień** — następny okrzyk każdego rodzaju czeka zdekodowany; zagrany zwalnia pamięć.
+ *   Plik, który nie przyszedł w ciągu chwili (słaby zasięg, pierwsze uruchomienie), przepada:
+ *   okrzyk po kilku sekundach brzmiałby jak pomyłka, a nie nagroda.
  */
 import { CHEER_CLIPS, cheerUrl } from './cheerClips';
 import type { CheerKind } from './cheerClips';
-import { audioContext, runningAudio } from './coach';
+import { audioContext } from './coach';
 
 const BAG_KEY = 'gt-cheers';
 const FINALE_KEY = 'gt-cheer-finale';
 /** Dłużej nie czekamy na plik — później okrzyk już nie pasuje do chwili. */
 const LOAD_WAIT_MS = 1500;
+/** Tyle czekamy, aż dźwięk wznowiony stuknięciem ruszy. */
+const RESUME_WAIT_MS = 300;
 
 const idsOf = (kind: CheerKind): string[] => CHEER_CLIPS.filter((c) => c.kind === kind).map((c) => c.id);
+const wait = (ms: number) => new Promise<null>((r) => window.setTimeout(() => r(null), ms));
 
 interface Bag {
   left: string[];
@@ -28,11 +33,11 @@ interface Bag {
 }
 
 /**
- * Następny okrzyk z worka. Pusty worek napełnia się od nowa w losowej kolejności; pierwszy z nowego
- * worka nie może być ostatnim ze starego. Zwraca wybrany i worek po nim.
+ * Worek z następnym okrzykiem na początku. Pusty napełnia się od nowa w losowej kolejności, a
+ * pierwszy z nowego worka nie może być ostatnim ze starego. Okrzyki usunięte z aplikacji wypadają.
  */
-export function drawFrom(bag: Bag, all: readonly string[], rand: () => number = Math.random): { id: string; bag: Bag } {
-  let left = bag.left.filter((id) => all.includes(id));
+export function refill(bag: Bag, all: readonly string[], rand: () => number = Math.random): Bag {
+  let left = (Array.isArray(bag.left) ? bag.left : []).filter((id) => all.includes(id));
   if (!left.length) {
     left = [...all];
     for (let i = left.length - 1; i > 0; i--) {
@@ -41,20 +46,26 @@ export function drawFrom(bag: Bag, all: readonly string[], rand: () => number = 
     }
     if (left.length > 1 && left[0] === bag.last) left.push(left.shift()!);
   }
-  const [id, ...rest] = left as [string, ...string[]];
-  return { id, bag: { left: rest, last: id } };
+  return { left, last: bag.last ?? null };
 }
 
-function readBags(): Partial<Record<CheerKind, Bag>> {
+/** Worek po zagraniu `id`. */
+export function without(bag: Bag, id: string): Bag {
+  return { left: (Array.isArray(bag.left) ? bag.left : []).filter((x) => x !== id), last: id };
+}
+
+type Bags = Partial<Record<CheerKind, Bag>>;
+
+function readBags(): Bags {
   try {
     const v = JSON.parse(localStorage.getItem(BAG_KEY) ?? '{}') as unknown;
-    return v && typeof v === 'object' ? (v as Partial<Record<CheerKind, Bag>>) : {};
+    return v && typeof v === 'object' ? (v as Bags) : {};
   } catch {
     return {};
   }
 }
 
-function writeBags(bags: Partial<Record<CheerKind, Bag>>): void {
+function writeBags(bags: Bags): void {
   try {
     localStorage.setItem(BAG_KEY, JSON.stringify(bags));
   } catch {
@@ -62,15 +73,24 @@ function writeBags(bags: Partial<Record<CheerKind, Bag>>): void {
   }
 }
 
-const emptyBag = (): Bag => ({ left: [], last: null });
+function bagOf(bags: Bags, kind: CheerKind): Bag {
+  const b = bags[kind];
+  return b && typeof b === 'object' ? b : { left: [], last: null };
+}
 
-/** Wyjmuje następny okrzyk z worka — z wyprzedzeniem wczytany jest właśnie ten (`preloadCheers`). */
-function take(kind: CheerKind): string {
+/** Następny okrzyk danego rodzaju, bez wyjmowania. Nowo wylosowany worek zostaje zapamiętany. */
+function peek(kind: CheerKind): string {
   const bags = readBags();
-  const next = drawFrom(bags[kind] ?? emptyBag(), idsOf(kind));
-  bags[kind] = next.bag;
+  const bag = refill(bagOf(bags, kind), idsOf(kind));
+  bags[kind] = bag;
   writeBags(bags);
-  return next.id;
+  return bag.left[0]!;
+}
+
+function take(kind: CheerKind, id: string): void {
+  const bags = readBags();
+  bags[kind] = without(bagOf(bags, kind), id);
+  writeBags(bags);
 }
 
 const buffers = new Map<string, Promise<AudioBuffer | null>>();
@@ -95,28 +115,43 @@ function load(ctx: AudioContext, id: string): Promise<AudioBuffer | null> {
 export function preloadCheers(): void {
   const ctx = audioContext();
   if (!ctx) return;
-  for (const kind of ['part', 'finale'] as const) {
-    const bag = readBags()[kind];
-    // Pusty worek wylosuje dopiero przy okrzyku — wczytujemy wtedy wszystkie z tego rodzaju (kilkadziesiąt KB).
-    if (bag?.left.length) void load(ctx, bag.left[0]!);
-    else idsOf(kind).forEach((id) => void load(ctx, id));
-  }
+  for (const kind of ['part', 'finale'] as const) void load(ctx, peek(kind));
+}
+
+/**
+ * Czy dźwięk gra. Kontekst wznowiony stuknięciem (`unlockSound`) rusza po chwili — okrzyk z tego
+ * samego stuknięcia (pierwszy zapis w liście, odsłuch w Ustawieniach) na nie czeka. Na iPhonie
+ * wznawia też kontekst „interrupted” po telefonie albo powrocie z tła.
+ */
+async function playable(ctx: AudioContext): Promise<boolean> {
+  if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => undefined), wait(RESUME_WAIT_MS)]);
+  return ctx.state === 'running';
 }
 
 let playing: AudioBufferSourceNode | null = null;
 
-/** Okrzyk końca części (`part`) albo treningu (`finale`). Bez odblokowanego dźwięku — tylko wibracja. */
-export async function cheer(kind: CheerKind): Promise<void> {
+/**
+ * Okrzyk końca części (`part`) albo treningu (`finale`). Bez odblokowanego dźwięku — tylko wibracja.
+ * `true`, gdy okrzyk zagrał.
+ */
+export async function cheer(kind: CheerKind): Promise<boolean> {
   try {
     navigator.vibrate?.(kind === 'finale' ? [80, 60, 80, 60, 240] : [60, 50, 120]);
   } catch {
     /* brak wibracji */
   }
-  const ctx = runningAudio();
-  if (!ctx) return;
-  const id = take(kind);
-  const buffer = await Promise.race([load(ctx, id), new Promise<null>((r) => window.setTimeout(() => r(null), LOAD_WAIT_MS))]);
-  if (!buffer || ctx.state !== 'running') return;
+  const ctx = audioContext();
+  if (!ctx) return false;
+  const id = peek(kind);
+  // Dekodowanie nie wymaga grającego kontekstu — plik wczytuje się w czasie wznawiania.
+  const loading = load(ctx, id);
+  // Dźwięk wyłączony: okrzyk zostaje w worku, zagra następnym razem.
+  if (!(await playable(ctx))) return false;
+  take(kind, id);
+  const buffer = await Promise.race([loading, wait(LOAD_WAIT_MS)]);
+  // Zagrany albo spóźniony — wróci najwcześniej w następnym worku, nie trzymamy go w pamięci.
+  buffers.delete(id);
+  if (!buffer || ctx.state !== 'running') return false;
   // Nowy okrzyk zastępuje poprzedni — dwie małpy naraz to już hałas.
   try {
     playing?.stop();
@@ -132,6 +167,7 @@ export async function cheer(kind: CheerKind): Promise<void> {
   playing = src;
   src.start();
   preloadCheers();
+  return true;
 }
 
 /** Odsłuch w Ustawieniach: okrzyk końca części, wołany prosto ze stuknięcia. */
@@ -139,8 +175,7 @@ export function previewCheer(): void {
   void cheer('part');
 }
 
-/** Finał tej sesji już był (koniec ostatniej części) — „Zamknij trening” go nie powtarza. */
-export function finaleDone(session: string): boolean {
+function finaleDone(session: string): boolean {
   try {
     return localStorage.getItem(FINALE_KEY) === session;
   } catch {
@@ -148,11 +183,21 @@ export function finaleDone(session: string): boolean {
   }
 }
 
-export function markFinale(session: string): void {
+let finaleNow: string | null = null;
+
+/**
+ * Finał sesji — raz: po ostatniej części (`useCheers`) albo przy „Zamknij trening” (trening zamknięty
+ * przed końcem planu). Zapamiętany dopiero, gdy zagrał — finał, który przepadł (dźwięk jeszcze
+ * nie ruszył), gra przy zamknięciu. Drugi w trakcie pierwszego — nic.
+ */
+export async function cheerFinale(session: string): Promise<void> {
+  if (finaleNow === session || finaleDone(session)) return;
+  finaleNow = session;
   try {
-    localStorage.setItem(FINALE_KEY, session);
+    if (await cheer('finale')) localStorage.setItem(FINALE_KEY, session);
   } catch {
     /* bez pamięci najwyżej drugi finał przy zamknięciu */
+  } finally {
+    finaleNow = null;
   }
 }
-
