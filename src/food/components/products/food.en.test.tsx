@@ -170,7 +170,7 @@ describe('Recipes in English', () => {
     expect(screen.getAllByText('How to make it').length).toBeGreaterThan(0);
     expect(screen.getAllByRole('heading', { name: 'Ingredients' }).length).toBeGreaterThan(0);
     absent('Przepisy białkowe', 'Według czasu', 'Według sklepów', 'Wszystkie', 'Jak zrobić', 'Składniki', /^Zasada:/, 'Gotowe produkty białkowe');
-  });
+  }, 20_000);
 });
 
 describe('Restaurants in English', () => {

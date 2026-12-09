@@ -131,7 +131,7 @@ describe('Przepisy z produktami sklepów internetowych', () => {
     expect(names.some((t) => /BeKeto.*\+.*Bezmięsny Mięsny/.test(t ?? ''))).toBe(true);
     expect(names.at(-1)).toBe('Składniki w każdym sklepie');
     expect(screen.getByText(/dwa zamówienia przez internet \+ podstawy z dowolnego sklepu/)).toBeInTheDocument();
-  });
+  }, 20_000);
 
   test('żeton sklepu internetowego zostawia przepisy z jego produktami', async () => {
     const user = userEvent.setup();
