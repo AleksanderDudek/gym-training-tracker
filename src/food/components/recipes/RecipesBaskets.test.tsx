@@ -69,7 +69,8 @@ beforeEach(() => {
   vi.mocked(loadDataset).mockResolvedValue(LOADED);
 });
 
-describe('Przepisy z produktami sklepów internetowych', () => {
+// Każdy test renderuje całą stronę przepisów (ponad 270 kart) — na CI i przy pełnym zestawie trwa to ponad 5 s.
+describe('Przepisy z produktami sklepów internetowych', { timeout: 20_000 }, () => {
   test('karta mówi, w których dwóch sklepach kupisz wszystko, z odnośnikami do sklepów internetowych', async () => {
     render(<RecipesPage />);
     await screen.findByRole('heading', { level: 2, name: 'Przepisy białkowe' });
@@ -131,7 +132,7 @@ describe('Przepisy z produktami sklepów internetowych', () => {
     expect(names.some((t) => /BeKeto.*\+.*Bezmięsny Mięsny/.test(t ?? ''))).toBe(true);
     expect(names.at(-1)).toBe('Składniki w każdym sklepie');
     expect(screen.getByText(/dwa zamówienia przez internet \+ podstawy z dowolnego sklepu/)).toBeInTheDocument();
-  }, 20_000);
+  });
 
   test('żeton sklepu internetowego zostawia przepisy z jego produktami', async () => {
     const user = userEvent.setup();
