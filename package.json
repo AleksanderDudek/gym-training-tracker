@@ -18,6 +18,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.sw.json && tsc --noEmit -p tsconfig.demo.json && npm run typecheck -w @gymtracker/sztab",
     "test": "vitest run",
     "lint": "oxlint",
+    "sounds:cheers": "tsx scripts/sounds/cheers.ts",
     "food:taxonomies": "tsx scripts/food/fetch-taxonomies.ts",
     "food:prices": "tsx scripts/food/fetch-prices.ts",
     "food:prepare": "tsx scripts/food/prepare-data.ts",

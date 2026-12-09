@@ -144,6 +144,7 @@ describe('Notatki', () => {
         onStartPart={noop}
         onSkipPart={noop}
         onClockPref={noop}
+        onCheersPref={noop}
         onLogSet={noop}
         onUndo={noop}
         onEffort={noop}

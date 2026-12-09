@@ -92,6 +92,7 @@ describe('settings (English visit)', () => {
         onPhoneSync={async () => ({ kind: 'skip' })}
         onToast={noop}
         onClockPref={noop}
+        onCheersPref={noop}
         onIntro={noop}
         onInstall={noop}
         onWeights={noop}

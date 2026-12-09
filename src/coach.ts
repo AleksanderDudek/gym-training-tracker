@@ -20,10 +20,16 @@ export function unlockSound(): void {
       window.AudioContext ?? (window as unknown as { webkitAudioContext?: AudioCtor }).webkitAudioContext;
     if (!Ctor) return;
     ctx ??= new Ctor();
-    if (ctx.state === 'suspended') void ctx.resume();
+    // „suspended” przed pierwszym stuknięciem, „interrupted” na iPhonie po telefonie albo powrocie z tła.
+    if (ctx.state !== 'running') void ctx.resume().catch(() => undefined);
   } catch {
     /* Bez dźwięku zostaje wibracja i licznik na ekranie. */
   }
+}
+
+/** Kontekst dźwięku po pierwszym odblokowaniu, w dowolnym stanie — dekodowanie plików go nie wymaga. */
+export function audioContext(): AudioContext | null {
+  return ctx;
 }
 
 let signalled: number | null = null;

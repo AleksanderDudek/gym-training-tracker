@@ -78,7 +78,8 @@ export default defineConfig(({ mode }) => ({
       injectManifest: {
         // Powłoka i kroje pisma w alfabecie łacińskim (z polskimi znakami). Pozostałe alfabety
         // przeglądarka pobiera dopiero, gdy trafi na taki znak; baza produktów ma własną kopię.
-        globPatterns: ['**/*.{js,css,html,svg,png}', 'assets/*latin*.woff2'],
+        // Małpie okrzyki (ok. 0,5 MB) też: trening bywa w piwnicy bez zasięgu, a okrzyk po części ma paść od razu.
+        globPatterns: ['**/*.{js,css,html,svg,png}', 'assets/*latin*.woff2', 'sounds/cheers/*.mp3'],
         // Bazy jedzenia nie idą do instalacji: produkty i dane sklepów internetowych service worker
         // zapisuje dopiero przy pierwszym wejściu w Jedzenie (`src/sw.ts`), po jednej kopii.
         // Czytniki wyników badań (pdf.js, Tesseract i jego dane, razem ok. 8 MB) też nie: przychodzą

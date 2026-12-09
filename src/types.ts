@@ -625,6 +625,8 @@ export interface AppState {
      * liczy dalej, bo odznaki czasu nie mogą zależeć od tego, co widać na ekranie.
      */
     clock?: boolean;
+    /** Małpie okrzyki po każdej części treningu i na jego koniec (`src/cheers.ts`). Brak — włączone. */
+    cheers?: boolean;
     /** Kalendarz (`#/kalendarz`): godzina treningu w wydarzeniach, `HH:MM`. Brak albo zepsuta — 18:00. */
     calendar?: { trainAt?: string };
     /**
