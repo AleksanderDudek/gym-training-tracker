@@ -51,7 +51,11 @@ const signedIn = () => {
 };
 
 /** Odpowiedzi funkcji bazy: `app_account` mówi, jaki dostęp ma zalogowany. */
-let access: 'allowed' | 'blocked' | 'pending' | 'offline' | 401 = 'allowed';
+let access: 'allowed' | 'blocked' | 'pending' | 'unpaid' | 'offline' | 401 = 'allowed';
+/** Pola subskrypcji dopisywane do odpowiedzi `app_account`. */
+let subReply: Record<string, unknown> = {};
+/** Inne funkcje bazy niż `app_account` (prośby z ekranu „nieopłacone”). */
+let other: Record<string, (body: Record<string, unknown>) => Response> = {};
 const calls: { name: string; auth: string | null }[] = [];
 
 function stubRpc() {
@@ -62,7 +66,9 @@ function stubRpc() {
       calls.push({ name, auth: new Headers(init?.headers).get('Authorization') });
       if (access === 'offline') throw new TypeError('Failed to fetch');
       if (access === 401) return new Response(JSON.stringify({ code: 'PGRST301', message: 'JWT expired' }), { status: 401 });
-      return new Response(JSON.stringify({ access, admin: false, since: '2026-12-01T10:00:00Z' }), {
+      const handler = other[name];
+      if (handler) return handler(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return new Response(JSON.stringify({ access, admin: false, since: '2026-12-01T10:00:00Z', ...subReply }), {
         headers: { 'content-type': 'application/json' },
       });
     }),
@@ -90,6 +96,8 @@ beforeEach(async () => {
   vi.stubEnv('VITE_SZTAB_ANON_KEY', 'anon-key');
   fake.session = null;
   access = 'allowed';
+  subReply = {};
+  other = {};
   calls.length = 0;
   for (const fn of Object.values(fake)) if (typeof fn === 'function' && 'mockClear' in fn) fn.mockClear();
   stubRpc();
@@ -404,3 +412,97 @@ describe('bramka', () => {
     expect(await screen.findByText('aplikacja')).toBeInTheDocument();
   });
 });
+
+describe('subskrypcja', () => {
+  const unpaidReply = {
+    source: 'none',
+    paidUntil: '2026-11-30T10:00:00Z',
+    plan: 'month',
+    cancelAtPeriodEnd: false,
+    giftUntil: null,
+    renewUrl: 'https://naffy.io/odnow',
+    paymentEmailRequested: null,
+  };
+  const ok = (v: unknown) => new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json' } });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test('bez opłaconej subskrypcji — ekran z odnowieniem; „właśnie zapłaciłem” sprawdza, aż dostęp wróci', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    remember({});
+    signedIn();
+    access = 'unpaid';
+    subReply = unpaidReply;
+    other.app_request_sync = () => ok({ queued: 1, syncAlive: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(app());
+    expect(await screen.findByRole('heading', { name: 'Subskrypcja nieaktywna' })).toBeInTheDocument();
+    expect(screen.queryByText('aplikacja')).toBeNull();
+    expect(screen.getByText(/Ostatni opłacony okres skończył się/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Odnów subskrypcję' })).toHaveAttribute('href', 'https://naffy.io/odnow');
+    expect(screen.getByRole('button', { name: 'Pobierz kopię danych' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Właśnie zapłaciłem — sprawdź' }));
+    expect(await screen.findByText(/Sprawdzam płatność w Naffy/)).toBeInTheDocument();
+    expect(calls.map((c) => c.name)).toContain('app_request_sync');
+
+    // Synchronizacja zobaczyła płatność — kolejne pytanie o dostęp otwiera aplikację.
+    access = 'allowed';
+    subReply = { ...unpaidReply, source: 'naffy', paidUntil: '2027-01-30T10:00:00Z' };
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(await screen.findByText('aplikacja')).toBeInTheDocument();
+  });
+
+  test('synchronizacja nie działa — mówi to wprost zamiast udawać sprawdzanie', async () => {
+    remember({});
+    signedIn();
+    access = 'unpaid';
+    subReply = unpaidReply;
+    other.app_request_sync = () => ok({ queued: 1, syncAlive: false });
+    const user = userEvent.setup();
+    render(app());
+    await user.click(await screen.findByRole('button', { name: 'Właśnie zapłaciłem — sprawdź' }));
+    expect(await screen.findByText(/Sprawdzanie płatności chwilowo nie działa/)).toBeInTheDocument();
+  });
+
+  test('„płaciłem z innego adresu”: własny adres odrzucony, inny zgłoszony do administratora', async () => {
+    remember({});
+    signedIn();
+    access = 'unpaid';
+    subReply = unpaidReply;
+    other.app_request_payment_email = (body) =>
+      body.p_email === ME.email
+        ? new Response(JSON.stringify({ code: 'P0001', message: 'same_email' }), { status: 400 })
+        : ok({ requested: String(body.p_email).toLowerCase() });
+    const user = userEvent.setup();
+    render(app());
+    await user.click(await screen.findByRole('button', { name: 'Płaciłem z innego adresu' }));
+    const field = screen.getByLabelText('Adres e-mail podany przy płatności w Naffy');
+    await user.type(field, 'zly-adres');
+    await user.click(screen.getByRole('button', { name: 'Wyślij do sprawdzenia' }));
+    expect(await screen.findByText('To nie wygląda na adres e-mail.')).toBeInTheDocument();
+
+    await user.clear(field);
+    await user.type(field, ME.email);
+    await user.click(screen.getByRole('button', { name: 'Wyślij do sprawdzenia' }));
+    expect(await screen.findByText('To jest adres tego konta — płatność z niego sprawdzamy już sami.')).toBeInTheDocument();
+
+    subReply = { ...unpaidReply, paymentEmailRequested: 'mama@example.com' };
+    await user.clear(screen.getByLabelText('Adres e-mail podany przy płatności w Naffy'));
+    await user.type(screen.getByLabelText('Adres e-mail podany przy płatności w Naffy'), 'Mama@Example.com');
+    await user.click(screen.getByRole('button', { name: 'Wyślij do sprawdzenia' }));
+    expect(await screen.findByText('Zgłoszone. Sprawdzimy płatność z adresu mama@example.com i włączymy dostęp.')).toBeInTheDocument();
+  });
+
+  test('bez sieci ekran „nieopłacone” zostaje z pamięci — nie wpuszcza po cichu', async () => {
+    remember({ access: 'unpaid' });
+    signedIn();
+    access = 'offline';
+    render(app());
+    expect(await screen.findByRole('heading', { name: 'Subskrypcja nieaktywna' })).toBeInTheDocument();
+    expect(screen.queryByText('aplikacja')).toBeNull();
+  });
+});
+

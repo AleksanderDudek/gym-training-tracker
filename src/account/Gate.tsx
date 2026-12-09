@@ -16,6 +16,7 @@ import { AUTH_STORAGE_KEY, readAccount, recoveryPending, useAccount } from './st
 
 const AuthScreens = lazy(() => import('./AuthScreens').then((m) => ({ default: m.AuthScreens })));
 const NoAccess = lazy(() => import('./AuthScreens').then((m) => ({ default: m.NoAccess })));
+const Unpaid = lazy(() => import('./AuthScreens').then((m) => ({ default: m.Unpaid })));
 const session = () => import('./session');
 
 const hasStoredSession = (): boolean => {
@@ -79,6 +80,13 @@ function Gate({ children }: { children: ReactNode }) {
       <Suspense fallback={null}>
         {/* Klucz z komunikatu: powrót z linku dochodzi po pierwszym renderze, a ekran czyta go przy starcie. */}
         <AuthScreens key={recovering ? 'recovery' : `auth-${notice ?? ''}`} notice={notice} recovering={recovering} onRecovered={() => setRecovering(false)} />
+      </Suspense>
+    );
+  }
+  if (memo.access === 'unpaid') {
+    return (
+      <Suspense fallback={null}>
+        <Unpaid memo={memo} />
       </Suspense>
     );
   }

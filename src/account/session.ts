@@ -1,5 +1,5 @@
 import { isRpcError } from '../link/rpc';
-import { deleteOwnAccount, fetchAccount } from './api';
+import { deleteOwnAccount, fetchAccount, requestPaymentEmail, requestSync } from './api';
 import { auth, authFail, resetAuthClient } from './client';
 import type { AuthFail } from './client';
 import { returnUrl } from './config';
@@ -42,6 +42,7 @@ const remember = (session: Session, access: Awaited<ReturnType<typeof fetchAccou
     access: access?.access ?? null,
     admin: access?.admin ?? false,
     checkedAt: access ? Date.now() : 0,
+    sub: access?.sub ?? null,
   });
 
 /** Sesja usunięta z urządzenia — także wtedy, gdy serwer nie odpowiada (wylogowanie bez sieci). */
@@ -269,4 +270,39 @@ export async function handleEmailReturn(): Promise<EmailReturn> {
     }
   }
   return purpose === 'potwierdz' ? 'confirmed' : 'link_failed';
+}
+
+export type PaidCheck = 'queued' | 'sync_down' | 'too_soon' | 'offline' | 'other';
+
+/**
+ * „Właśnie zapłaciłem”: prosi o sprawdzenie adresu w Naffy (skrypt synchronizacji robi to co kilka
+ * minut). Wynik sprawdzenia przyjdzie przy kolejnych `checkAccess()` — ekran pyta je sam.
+ * `sync_down` — synchronizacja nie działa, prośba czeka, aż ruszy.
+ */
+export async function requestPaidCheck(): Promise<PaidCheck> {
+  const token = await accessToken();
+  if (!token) return 'other';
+  try {
+    const r = await requestSync(token);
+    return r.syncAlive ? 'queued' : 'sync_down';
+  } catch (e) {
+    if (isRpcError(e, 'too_soon')) return 'too_soon';
+    return isRpcError(e, 'offline') ? 'offline' : 'other';
+  }
+}
+
+export type PaymentEmailResult = 'ok' | 'bad_email' | 'same_email' | 'offline' | 'other';
+
+/** „Płaciłem z innego adresu”: prośba do administratora o powiązanie adresu z płatności. */
+export async function askPaymentEmail(email: string): Promise<PaymentEmailResult> {
+  const token = await accessToken();
+  if (!token) return 'other';
+  try {
+    await requestPaymentEmail(token, email.trim());
+  } catch (e) {
+    for (const code of ['bad_email', 'same_email', 'offline'] as const) if (isRpcError(e, code)) return code;
+    return 'other';
+  }
+  await checkAccess();
+  return 'ok';
 }

@@ -3,8 +3,8 @@ import type { FormEvent } from 'react';
 import { LOCALE, text } from '../i18n';
 import { isRpcError } from '../link/rpc';
 import { SETTINGS_PATH } from '../routing';
-import { fetchUsers, setAutoApprove, setUserAccess } from './api';
-import type { ListedUser, UsersOverview } from './api';
+import { fetchUsers, giftCurrent, setAutoApprove, setGift, setPaymentEmail, setSubscription, setUserAccess, subscriptionImpact } from './api';
+import type { ListedUser, SubscriptionSettings, SyncState, UsersFilter, UsersOverview } from './api';
 import { auth, authFail } from './client';
 import { accountsOn } from './config';
 import { accessToken } from './session';
@@ -28,7 +28,7 @@ const T = text({
     since: (d: string) => `konto od ${d}`,
     last: (d: string) => `ostatnio ${d}`,
     never: 'jeszcze się nie logował',
-    tag: { allowed: 'dostęp', blocked: 'zablokowany', pending: 'czeka' } as Record<Access, string>,
+    tag: { allowed: 'dostęp', blocked: 'zablokowany', pending: 'czeka', unpaid: 'bez subskrypcji' } as Record<Access, string>,
     coach: 'prowadzący (Sztab)',
     admin: 'administrator',
     unconfirmed: 'adres niepotwierdzony',
@@ -63,6 +63,51 @@ const T = text({
     secret: 'Albo wpisz w niej ten klucz:',
     enrollCode: 'Kod z aplikacji (6 cyfr)',
     saved: 'Zapisane.',
+    unpaid: 'Bez subskrypcji',
+    requests: 'Proszą o adres',
+    subTitle: 'Subskrypcja',
+    subLead: 'Dostęp dla osób z opłaconą subskrypcją w Naffy. Listę przysyła skrypt synchronizacji (scripts/naffy-sync) raz na dobę.',
+    syncOk: (d: string, n: number) => `Synchronizacja działa: ostatnia pełna ${d}, subskrypcji w bazie: ${n}.`,
+    syncDead: (d: string | null) =>
+      d
+        ? `Synchronizacja z Naffy nie działa — ostatnia udana pełna ${d}. Nikt, kto wtedy płacił, nie traci dostępu, ale nowe płatności nie dochodzą. Odnów ciasteczko Naffy (scripts/naffy-sync/README.md).`
+        : 'Synchronizacja z Naffy jeszcze nie przebiegła. Uruchom scripts/naffy-sync (README), zanim włączysz tryb subskrypcji.',
+    syncError: (e: string) => `Ostatni błąd: ${e}`,
+    products: 'Produkty Naffy, które dają dostęp',
+    productCount: (n: number) => `${n} subskr.`,
+    noProducts: 'Brak produktów — pojawią się po pierwszej synchronizacji.',
+    grace: 'Dni zapasu po końcu opłaconego okresu',
+    renewUrl: 'Link „Odnów subskrypcję” (strona produktu w Naffy)',
+    saveSettings: 'Zapisz ustawienia',
+    modeOn: 'Tryb subskrypcji: włączony — aplikacja tylko dla płacących, obdarowanych i administratorów.',
+    modeOff: 'Tryb subskrypcji: wyłączony — dostęp jak dotąd.',
+    turnOn: 'Włącz tryb subskrypcji',
+    turnOff: 'Wyłącz tryb subskrypcji',
+    impact: (n: number) =>
+      n === 0 ? 'Nikt nie straci dostępu. Włączyć?' : `Dostęp straci ${n} ${n === 1 ? 'osoba' : n < 5 ? 'osoby' : 'osób'} (bez subskrypcji i bez daru). Włączyć?`,
+    confirmOn: 'Tak, włącz',
+    noProductsErr: 'Najpierw zaznacz produkt, który daje dostęp.',
+    noSyncErr: 'Najpierw musi przebiec udana synchronizacja (ostatnie 7 dni).',
+    badUrl: 'Link musi być bezpieczny (https).',
+    transition: 'Okres przejściowy: daruj dostęp do tej daty każdemu, kto ma dziś dostęp i nie płaci',
+    transitionGo: 'Daruj',
+    transitionDone: (n: number) => `Darowano dostęp: ${n}.`,
+    transitionNote: 'okres przejściowy',
+    paying: 'płaci',
+    paidUntil: (d: string) => `opłacona do ${d}`,
+    ending: 'nie odnowi się',
+    stale: 'synchronizacja nie działa',
+    giftUntil: (d: string) => `dar do ${d}`,
+    payEmail: (e: string) => `płaci z ${e}`,
+    asks: (e: string) => `Prosi o adres płatności: ${e}`,
+    taken: 'Ten adres ma już inne konto (jako logowanie albo adres płatności). Jedna subskrypcja — jedno konto.',
+    approveEmail: 'Zatwierdź adres',
+    rejectEmail: 'Odrzuć',
+    gift: 'Daruj dostęp',
+    giftEnd: 'Odbierz dar',
+    giftUntilLabel: 'Do kiedy',
+    giftNote: 'Notatka (np. tester, wspierający)',
+    giftSave: 'Daruj',
   },
   en: {
     title: 'Users and access',
@@ -78,7 +123,7 @@ const T = text({
     since: (d: string) => `account since ${d}`,
     last: (d: string) => `last seen ${d}`,
     never: 'hasn’t signed in yet',
-    tag: { allowed: 'access', blocked: 'blocked', pending: 'waiting' } as Record<Access, string>,
+    tag: { allowed: 'access', blocked: 'blocked', pending: 'waiting', unpaid: 'no subscription' } as Record<Access, string>,
     coach: 'coach (Sztab)',
     admin: 'admin',
     unconfirmed: 'address not confirmed',
@@ -113,11 +158,58 @@ const T = text({
     secret: 'Or enter this key in it:',
     enrollCode: 'Code from the app (6 digits)',
     saved: 'Saved.',
+    unpaid: 'No subscription',
+    requests: 'Asking for an address',
+    subTitle: 'Subscription',
+    subLead: 'Access for people with a paid subscription on Naffy. The sync script (scripts/naffy-sync) sends the list once a day.',
+    syncOk: (d: string, n: number) => `Sync is working: last full run ${d}, subscriptions in the database: ${n}.`,
+    syncDead: (d: string | null) =>
+      d
+        ? `Sync with Naffy isn’t working — last successful full run ${d}. Nobody who was paying then loses access, but new payments don’t arrive. Renew the Naffy cookie (scripts/naffy-sync/README.md).`
+        : 'Sync with Naffy hasn’t run yet. Run scripts/naffy-sync (README) before turning subscription mode on.',
+    syncError: (e: string) => `Last error: ${e}`,
+    products: 'Naffy products that grant access',
+    productCount: (n: number) => `${n} subs.`,
+    noProducts: 'No products — they appear after the first sync.',
+    grace: 'Days of grace after the paid period ends',
+    renewUrl: '“Renew the subscription” link (product page on Naffy)',
+    saveSettings: 'Save settings',
+    modeOn: 'Subscription mode: on — the app is for paying users, gifted users and admins only.',
+    modeOff: 'Subscription mode: off — access as before.',
+    turnOn: 'Turn subscription mode on',
+    turnOff: 'Turn subscription mode off',
+    impact: (n: number) => (n === 0 ? 'Nobody loses access. Turn it on?' : `${n} ${n === 1 ? 'person loses' : 'people lose'} access (no subscription, no gift). Turn it on?`),
+    confirmOn: 'Yes, turn it on',
+    noProductsErr: 'First tick a product that grants access.',
+    noSyncErr: 'A successful sync (last 7 days) has to run first.',
+    badUrl: 'The link has to be secure (https).',
+    transition: 'Transition: grant access until this date to everyone who has access today and isn’t paying',
+    transitionGo: 'Grant',
+    transitionDone: (n: number) => `Access granted: ${n}.`,
+    transitionNote: 'transition period',
+    paying: 'paying',
+    paidUntil: (d: string) => `paid until ${d}`,
+    ending: 'won’t renew',
+    stale: 'sync not working',
+    giftUntil: (d: string) => `gift until ${d}`,
+    payEmail: (e: string) => `pays from ${e}`,
+    asks: (e: string) => `Asks for a payment address: ${e}`,
+    taken: 'Another account already has this address (as its login or payment address). One subscription, one account.',
+    approveEmail: 'Approve address',
+    rejectEmail: 'Reject',
+    gift: 'Grant access',
+    giftEnd: 'Remove gift',
+    giftUntilLabel: 'Until',
+    giftNote: 'Note (e.g. tester, supporter)',
+    giftSave: 'Grant',
   },
 });
 
 const PAGE = 50;
-const FILTERS: readonly (Access | null)[] = [null, 'allowed', 'blocked', 'pending'];
+const FILTERS: readonly (UsersFilter | null)[] = [null, 'allowed', 'unpaid', 'blocked', 'pending', 'requests'];
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+/** Data z pola `date` jako koniec tego dnia w strefie urządzenia. */
+const endOfDay = (d: string) => new Date(`${d}T23:59:59`).toISOString();
 const day = (iso: string | null): string =>
   iso ? new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
@@ -217,8 +309,23 @@ function MfaStep({ enroll, onDone }: { enroll: boolean; onDone: () => void }) {
   );
 }
 
-function UserRow({ user, self, onChange }: { user: ListedUser; self: boolean; onChange: (to: Access, note?: string) => Promise<boolean> }) {
+function UserRow({
+  user,
+  self,
+  onChange,
+  onGift,
+  onPaymentEmail,
+}: {
+  user: ListedUser;
+  self: boolean;
+  onChange: (to: Access, note?: string) => Promise<boolean>;
+  onGift: (until: string | null, note?: string) => Promise<boolean>;
+  onPaymentEmail: (email: string | null) => Promise<boolean>;
+}) {
   const [blocking, setBlocking] = useState(false);
+  const [gifting, setGifting] = useState(false);
+  const [giftDate, setGiftDate] = useState(inDays(30));
+  const [giftNote, setGiftNote] = useState(user.giftNote ?? '');
   const [note, setNote] = useState(user.note ?? '');
   const [busy, setBusy] = useState(false);
   const act = async (to: Access, withNote?: string) => {
@@ -226,6 +333,12 @@ function UserRow({ user, self, onChange }: { user: ListedUser; self: boolean; on
     const ok = await onChange(to, withNote);
     setBusy(false);
     if (ok) setBlocking(false);
+  };
+  const run = async (job: () => Promise<boolean>) => {
+    setBusy(true);
+    const ok = await job();
+    setBusy(false);
+    if (ok) setGifting(false);
   };
   const meta = [T.since(day(user.createdAt)), user.lastSignInAt ? T.last(day(user.lastSignInAt)) : T.never].join(' · ');
   return (
@@ -239,9 +352,32 @@ function UserRow({ user, self, onChange }: { user: ListedUser; self: boolean; on
         {!user.confirmed && <span className="ac-tag">{T.unconfirmed}</span>}
         {!user.seen && <span className="ac-tag">{T.notSeen}</span>}
         {self && <span className="ac-tag">{T.you}</span>}
+        {user.paidUntil && (
+          <span className="ac-tag ac-tag-allowed">
+            {T.paidUntil(day(user.paidUntil))}
+            {user.cancelAtPeriodEnd ? ` · ${T.ending}` : ''}
+          </span>
+        )}
+        {user.source === 'naffy_stale' && <span className="ac-tag">{T.stale}</span>}
+        {user.giftUntil && <span className="ac-tag">{T.giftUntil(day(user.giftUntil))}</span>}
+        {user.paymentEmail && <span className="ac-tag">{T.payEmail(user.paymentEmail)}</span>}
       </p>
       {user.note && <p className="ac-user-note">„{user.note}”</p>}
-      {!self && !blocking && (
+      {user.giftNote && user.giftUntil && <p className="ac-user-note">„{user.giftNote}”</p>}
+      {user.paymentEmailRequested && (
+        <div className="ac-user-edit">
+          <p className="tight">{T.asks(user.paymentEmailRequested)}</p>
+          <div className="btnrow">
+            <button type="button" className="btn sm" disabled={busy} onClick={() => void run(() => onPaymentEmail(user.paymentEmailRequested))}>
+              {T.approveEmail}
+            </button>
+            <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void run(() => onPaymentEmail(user.paymentEmail))}>
+              {T.rejectEmail}
+            </button>
+          </div>
+        </div>
+      )}
+      {!self && !blocking && !gifting && (
         <div className="btnrow">
           {user.access === 'blocked' && (
             <button type="button" className="btn sm" disabled={busy} onClick={() => void act('allowed')}>
@@ -253,12 +389,48 @@ function UserRow({ user, self, onChange }: { user: ListedUser; self: boolean; on
               {T.approve}
             </button>
           )}
+          {user.access !== 'blocked' && !user.admin && (
+            <button type="button" className="btn ghost sm" disabled={busy} onClick={() => setGifting(true)}>
+              {T.gift}
+            </button>
+          )}
+          {user.giftUntil && (
+            <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void run(() => onGift(null))}>
+              {T.giftEnd}
+            </button>
+          )}
           {user.access !== 'blocked' && (
             <button type="button" className="btn ghost sm ac-danger" disabled={busy} onClick={() => setBlocking(true)}>
               {T.block}
             </button>
           )}
         </div>
+      )}
+      {gifting && (
+        <form
+          className="ac-user-edit"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (giftDate) void run(() => onGift(endOfDay(giftDate), giftNote));
+          }}
+        >
+          <label className="fld">
+            <span>{T.giftUntilLabel}</span>
+            <input type="date" min={inDays(1)} value={giftDate} onChange={(e) => setGiftDate(e.target.value)} />
+          </label>
+          <label className="fld">
+            <span>{T.giftNote}</span>
+            <input type="text" maxLength={200} value={giftNote} onChange={(e) => setGiftNote(e.target.value)} />
+          </label>
+          <div className="btnrow">
+            <button type="submit" className="btn sm" disabled={busy || !giftDate}>
+              {busy ? AT.busy : T.giftSave}
+            </button>
+            <button type="button" className="btn ghost sm" onClick={() => setGifting(false)}>
+              {T.cancel}
+            </button>
+          </div>
+        </form>
       )}
       {blocking && (
         <form
@@ -286,11 +458,187 @@ function UserRow({ user, self, onChange }: { user: ListedUser; self: boolean; on
   );
 }
 
+/**
+ * Ustawienia subskrypcji: stan synchronizacji (czerwony, gdy nie działa), produkty, zapas dni,
+ * link do odnowienia, okres przejściowy i tryb — włączany dopiero po pokazaniu, ilu osobom
+ * zabierze dostęp.
+ */
+function SubscriptionPanel({
+  settings,
+  sync,
+  write,
+  onMessage,
+}: {
+  settings: SubscriptionSettings;
+  sync: SyncState;
+  write: (job: (token: string) => Promise<unknown>) => Promise<boolean>;
+  onMessage: (m: string) => void;
+}) {
+  const [products, setProducts] = useState<string[]>(settings.products);
+  const [grace, setGrace] = useState(String(settings.graceDays));
+  const [url, setUrl] = useState(settings.renewUrl ?? '');
+  const [until, setUntil] = useState(inDays(14));
+  const [impact, setImpact] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const known = [
+    ...sync.products,
+    ...settings.products.filter((id) => !sync.products.some((p) => p.id === id)).map((id) => ({ id, name: null, count: 0 })),
+  ];
+  const refusal = (e: unknown): string | null => {
+    if (isRpcError(e, 'no_products')) return T.noProductsErr;
+    if (isRpcError(e, 'no_sync')) return T.noSyncErr;
+    if (isRpcError(e, 'bad_url')) return T.badUrl;
+    return null;
+  };
+  /** Zapis z tłumaczeniem odmów bazy na zdania (reszta — ogólny komunikat strony). */
+  const save = async (job: (token: string) => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      return await write(async (token) => {
+        try {
+          return await job(token);
+        } catch (e) {
+          const why = refusal(e);
+          if (why) {
+            onMessage(why);
+            throw Object.assign(new Error(why), { handled: true });
+          }
+          throw e;
+        }
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const lastFull = sync.lastCompleteAt ? day(sync.lastCompleteAt) : null;
+  return (
+    <div className="grp ac-sub">
+      <h3>{T.subTitle}</h3>
+      <p className="tight">{T.subLead}</p>
+      {sync.alive && lastFull ? (
+        <p className="tight">{T.syncOk(lastFull, sync.subscriptions)}</p>
+      ) : (
+        <p className="ac-error" role="alert">
+          {T.syncDead(lastFull)}
+        </p>
+      )}
+      {sync.lastOk === false && sync.lastError && <p className="hint">{T.syncError(sync.lastError)}</p>}
+
+      <p className="tight">
+        <strong>{settings.required ? T.modeOn : T.modeOff}</strong>
+      </p>
+
+      <fieldset className="ac-products">
+        <legend>{T.products}</legend>
+        {known.length === 0 && <p className="hint">{T.noProducts}</p>}
+        {known.map((p) => (
+          <label key={p.id} className="ac-toggle">
+            <input
+              type="checkbox"
+              checked={products.includes(p.id)}
+              onChange={(e) => setProducts((cur) => (e.target.checked ? [...cur, p.id] : cur.filter((x) => x !== p.id)))}
+            />
+            <span>
+              {p.name ?? p.id} <span className="hint">({T.productCount(p.count)})</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <label className="fld ac-field">
+        <span>{T.grace}</span>
+        <input type="number" min={0} max={30} inputMode="numeric" value={grace} onChange={(e) => setGrace(e.target.value)} />
+      </label>
+      <label className="fld ac-field">
+        <span>{T.renewUrl}</span>
+        <input type="url" placeholder="naffy.io/…" value={url} onChange={(e) => setUrl(e.target.value)} />
+      </label>
+      <div className="btnrow">
+        <button
+          type="button"
+          className="btn sm"
+          disabled={busy}
+          onClick={() => {
+            const g = Math.min(30, Math.max(0, Math.round(Number(grace) || 0)));
+            void save((token) => setSubscription(token, { products, graceDays: g, renewUrl: url.trim() }));
+          }}
+        >
+          {busy ? AT.busy : T.saveSettings}
+        </button>
+        {settings.required ? (
+          <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void save((token) => setSubscription(token, { required: false }))}>
+            {T.turnOff}
+          </button>
+        ) : impact === null ? (
+          <button
+            type="button"
+            className="btn ghost sm"
+            disabled={busy}
+            onClick={() =>
+              void save(async (token) => {
+                setImpact(await subscriptionImpact(token, products));
+              })
+            }
+          >
+            {T.turnOn}
+          </button>
+        ) : null}
+      </div>
+      {impact !== null && !settings.required && (
+        <div role="group" aria-label={T.turnOn}>
+          <p className="tight">{T.impact(impact)}</p>
+          <div className="btnrow">
+            <button
+              type="button"
+              className="btn sm ac-danger-fill"
+              disabled={busy}
+              onClick={() =>
+                void save((token) => setSubscription(token, { required: true, products })).then(() => setImpact(null))
+              }
+            >
+              {busy ? AT.busy : T.confirmOn}
+            </button>
+            <button type="button" className="btn ghost sm" onClick={() => setImpact(null)}>
+              {T.cancel}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <form
+        className="ac-user-edit"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!until) return;
+          void (async () => {
+            let n = 0;
+            const ok = await save(async (token) => {
+              n = await giftCurrent(token, endOfDay(until), T.transitionNote);
+            });
+            if (ok) onMessage(T.transitionDone(n));
+          })();
+        }}
+      >
+        <label className="fld">
+          <span>{T.transition}</span>
+          <input type="date" min={inDays(1)} value={until} onChange={(e) => setUntil(e.target.value)} />
+        </label>
+        <div className="btnrow">
+          <button type="submit" className="btn ghost sm" disabled={busy || !until}>
+            {T.transitionGo}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export default function UsersPage() {
   const memo = useAccount();
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Access | null>(null);
+  const [filter, setFilter] = useState<UsersFilter | null>(null);
   const [limit, setLimit] = useState(PAGE);
   const [reload, setReload] = useState(0);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
@@ -340,7 +688,8 @@ export default function UsersPage() {
       setReload((n) => n + 1);
       return true;
     } catch (e) {
-      setMsg(isRpcError(e, 'offline') ? T.offline : T.failed);
+      // Odmowę z własnym zdaniem pokazał już ten, kto ją dostał (panel subskrypcji).
+      if (!(e instanceof Error && 'handled' in e)) setMsg(isRpcError(e, 'offline') ? T.offline : isRpcError(e, 'taken') ? T.taken : T.failed);
       return false;
     }
   }, []);
@@ -349,7 +698,7 @@ export default function UsersPage() {
   if (!memo) return <p className="wrap empty">{T.signIn}</p>;
 
   const counts = load.kind === 'ready' ? load.data.counts : null;
-  const label = (f: Access | null) => {
+  const label = (f: UsersFilter | null) => {
     const name = f === null ? T.all : T[f];
     return counts ? `${name} (${counts[f ?? 'all']})` : name;
   };
@@ -388,6 +737,15 @@ export default function UsersPage() {
         </div>
       ) : (
         <>
+          {load.kind === 'ready' && (
+            <SubscriptionPanel
+              key={JSON.stringify(load.data.subscription)}
+              settings={load.data.subscription}
+              sync={load.data.sync}
+              write={write}
+              onMessage={setMsg}
+            />
+          )}
           <div className="grp">
             {load.kind === 'ready' && (
               <>
@@ -435,7 +793,14 @@ export default function UsersPage() {
           ) : (
             <ul className="ac-users-list">
               {load.data.users.map((u) => (
-                <UserRow key={u.id} user={u} self={u.id === memo.userId} onChange={(to, note) => write((token) => setUserAccess(token, u.id, to, note))} />
+                <UserRow
+                  key={u.id}
+                  user={u}
+                  self={u.id === memo.userId}
+                  onChange={(to, note) => write((token) => setUserAccess(token, u.id, to, note))}
+                  onGift={(until, note) => write((token) => setGift(token, u.id, until, note))}
+                  onPaymentEmail={(email) => write((token) => setPaymentEmail(token, u.id, email))}
+                />
               ))}
             </ul>
           )}
