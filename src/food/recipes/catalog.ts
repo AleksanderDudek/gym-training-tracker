@@ -6,6 +6,7 @@
 import { say } from '../../i18n';
 import type { IngredientId } from './ingredients';
 import { DIETITIAN_RECIPES } from './dietitians';
+import { IG_RECIPES } from './ig';
 import { isProteinForward, type Macros } from './macros';
 
 export type RecipeKind = 'gotowiec' | 'shake' | 'miska' | 'slone' | 'obiad' | 'mix';
@@ -2335,4 +2336,5 @@ export const RECIPES: Recipe[] = [
   ...FROM_ONLINE_SHOPS,
   ...CLASSICS,
   ...DIETITIAN_RECIPES,
+  ...IG_RECIPES,
 ];
