@@ -83,12 +83,14 @@ export function smtpFrom(env: Record<string, string | undefined>): AuthConfig | 
   };
 }
 
+// Hasło poczty i login (u części dostawców login to identyfikator klucza dostępu) — nigdy na ekran.
 const SECRET = new Set(['smtp_pass']);
+const HIDDEN = new Set(['smtp_pass', 'smtp_user']);
 
 /** Krótki opis wartości do tabeli różnic: szablon jako długość i to, czy niesie kod / link; sekret — tylko „ustawione”. */
 export function describe(key: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return '—';
-  if (SECRET.has(key)) return '(ustawione)';
+  if (HIDDEN.has(key)) return '(ustawione)';
   if (key.startsWith('mailer_templates_')) {
     const s = String(v);
     return `${s.length} znaków, kod: ${s.includes('.Token }}') ? 'tak' : 'NIE'}, link: ${s.includes('ConfirmationURL') ? 'TAK' : 'nie'}`;

@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { OTP_LENGTH } from './config';
+import { goAuth } from './routes';
+import type { AuthRoute } from './routes';
 import { AT } from './text';
 import './account.css';
 
@@ -185,11 +187,27 @@ export function ResendButton({ onResend }: { onResend: () => Promise<void> }) {
   );
 }
 
-/** „Masz już konto? Zaloguj się” — odnośnik w `#`, więc „wstecz” wraca na poprzedni ekran. */
-export function SwitchLink({ question, label, href }: { question: string; label: string; href: string }) {
+/** Odnośnik do innego ekranu konta: wpis w historii z licznikiem (`routes.ts`), więc „wstecz” wraca na poprzedni ekran. */
+export function AuthLink({ to, children }: { to: AuthRoute; children: ReactNode }) {
+  return (
+    <a
+      href={`#/${to}`}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        goAuth(to);
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+/** „Masz już konto? Zaloguj się”. */
+export function SwitchLink({ question, label, to }: { question: string; label: string; to: AuthRoute }) {
   return (
     <p className="ac-switch">
-      {question} <a href={href}>{label}</a>
+      {question} <AuthLink to={to}>{label}</AuthLink>
     </p>
   );
 }

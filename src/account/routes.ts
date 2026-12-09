@@ -29,12 +29,21 @@ export function authRouteOf(hash: string): AuthRoute | null {
 
 const EVENT = 'gt-auth-route';
 
+/**
+ * Ile wpisów ekranów konta leży w historii pod bieżącym (`history.state.gtAuth`). Po zalogowaniu
+ * historia cofa się o tyle, żeby „wstecz” w aplikacji nie wracało do rejestracji czy kodu.
+ */
+const depth = (): number => {
+  const s = window.history.state as { gtAuth?: unknown } | null;
+  return typeof s?.gtAuth === 'number' && s.gtAuth > 0 ? s.gtAuth : 0;
+};
+
 /** Przejście między ekranami konta: `push` — z wpisem w historii (działa „wstecz”). */
 export function goAuth(route: AuthRoute, { replace = false } = {}): void {
   const hash = `#/${route}`;
   if (window.location.hash === hash) return;
-  if (replace) window.history.replaceState(window.history.state, '', hash);
-  else window.history.pushState(null, '', hash);
+  if (replace) window.history.replaceState({ gtAuth: depth() }, '', hash);
+  else window.history.pushState({ gtAuth: depth() + 1 }, '', hash);
   window.dispatchEvent(new Event(EVENT));
 }
 
@@ -84,11 +93,32 @@ export function rememberReturn(hash: string): void {
   write(RETURN_KEY, JSON.stringify({ hash, at: Date.now() }));
 }
 
-/** Po zalogowaniu: z ekranu konta na adres sprzed logowania albo na stronę główną (bez wpisu w historii). */
+/**
+ * Po zalogowaniu: z ekranów konta na adres sprzed logowania albo na stronę główną. Najpierw cofa
+ * historię do pierwszego ekranu konta (`history.go` jest asynchroniczne — dokończy po `popstate`),
+ * potem podmienia ten wpis — w historii nie zostaje żaden ekran konta.
+ */
+let leaving = false;
+
 export function leaveAuthRoutes(): void {
-  if (!authRouteOf(window.location.hash)) return;
+  // Cofanie w toku: drugie wywołanie (StrictMode, ponowny render) cofnęłoby historię jeszcze raz — poza aplikację.
+  if (leaving || !authRouteOf(window.location.hash)) return;
+  const steps = depth();
+  if (steps > 0) {
+    leaving = true;
+    window.addEventListener(
+      'popstate',
+      () => {
+        leaving = false;
+        leaveAuthRoutes();
+      },
+      { once: true },
+    );
+    window.history.go(-steps);
+    return;
+  }
   const back = takeReturn() ?? '#/';
-  window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${back}`);
+  window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${back}`);
   window.dispatchEvent(new Event(EVENT));
 }
 

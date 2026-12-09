@@ -199,10 +199,23 @@ export async function resendCode(email: string, purpose: CodePurpose): Promise<O
 /** Mail z kodem do zmiany hasła. Supabase nie mówi, czy konto istnieje — ekran też nie. */
 export const forgotPassword = (email: string): Promise<Outcome> => resendCode(email, 'recovery');
 
-/** Nowe hasło po kodzie z maila (sesja z `verifyCode(…, 'recovery')`), potem do aplikacji. */
-export async function setNewPassword(password: string): Promise<Outcome> {
+/**
+ * Nowe hasło po kodzie z maila (sesja z `verifyCode(…, 'recovery')`), potem do aplikacji.
+ * Konto z logowaniem dwuetapowym (administrator, specjalista) dostaje `mfa` — wtedy drugi raz,
+ * z kodem z aplikacji uwierzytelniającej (`totp`).
+ */
+export async function setNewPassword(password: string, totp?: string): Promise<Outcome> {
   const a = await client();
   if (!a) return 'offline';
+  if (totp !== undefined) {
+    const code = totp.replace(/\D/g, '');
+    if (code.length !== 6) return 'bad_totp';
+    const factors = await a.mfa.listFactors();
+    const factorId = factors.data?.totp[0]?.id;
+    if (!factorId) return factors.error ? authFail(factors.error) : 'other';
+    const verified = await a.mfa.challengeAndVerify({ factorId, code });
+    if (verified.error) return authFail(verified.error);
+  }
   const { error } = await a.updateUser({ password });
   if (error) return authFail(error);
   setRecoveryPending(false);

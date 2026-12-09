@@ -7,7 +7,7 @@ import { clearPending, defaultAuthRoute, goAuth, readPending, rememberReturn, sa
 import type { AuthRoute } from './routes';
 import { forgotPassword, resendCode, setNewPassword, signIn, signOut, signUp, verifyCode } from './session';
 import { AT, FAIL } from './text';
-import { CodeField, digits, EMAIL, EmailField, ExpertNote, Frame, PasswordField, Problem, ResendButton, SwitchLink } from './ui';
+import { AuthLink, CodeField, digits, EMAIL, EmailField, ExpertNote, Frame, PasswordField, Problem, ResendButton, SwitchLink } from './ui';
 
 /**
  * Ekrany przed aplikacją dla użytkownika aplikacji — każdy pod własnym adresem w `#`
@@ -33,6 +33,8 @@ export function AuthScreens({
   const route = useAuthRoute();
   const [email, setEmail] = useState(() => readPending()?.email ?? '');
   const [info, setInfo] = useState<string | null>(null);
+  // Reset na koncie z logowaniem dwuetapowym: ekran nowego hasła od razu z polem kodu z aplikacji.
+  const [needTotp, setNeedTotp] = useState(false);
 
   // Adres spoza ekranów konta (zaproszenie, karta aplikacji): zapamiętany na po zalogowaniu,
   // a na ekranie — niedokończony kod, logowanie (urządzenie zna konto) albo rejestracja.
@@ -50,7 +52,7 @@ export function AuthScreens({
   };
   const shown = infoFor === route ? info : null;
 
-  if (recovering) return <NewPasswordScreen notice={info} onDone={onRecovered} />;
+  if (recovering) return <NewPasswordScreen notice={info} needTotp={needTotp} onDone={onRecovered} />;
   if (!route) return null;
   const shared = { email, setEmail, info: shown, say };
   switch (route) {
@@ -63,7 +65,15 @@ export function AuthScreens({
     case 'haslo':
       return <ForgotScreen {...shared} />;
     case 'haslo/kod':
-      return <ResetScreen {...shared} onRecovering={onRecovering} />;
+      return (
+        <ResetScreen
+          {...shared}
+          onRecovering={(mfa) => {
+            setNeedTotp(mfa);
+            onRecovering();
+          }}
+        />
+      );
   }
 }
 
@@ -147,7 +157,7 @@ function SignUpScreen({ email, setEmail, info, say }: Shared) {
         </a>
         .
       </p>
-      <SwitchLink question={AT.haveAccount} label={AT.signInLink} href="#/logowanie" />
+      <SwitchLink question={AT.haveAccount} label={AT.signInLink} to="logowanie" />
       <p className="hint ac-note">{AT.note}</p>
       <ExpertNote question={AT.expertQuestion} label={AT.expertSignUp} path="/rejestracja" sztab={sztabAppUrl()} />
     </Frame>
@@ -181,9 +191,9 @@ function SignInScreen({ email, setEmail, info, say }: Shared) {
         </button>
       </form>
       <p className="ac-switch">
-        <a href="#/haslo">{AT.forgot}</a>
+        <AuthLink to="haslo">{AT.forgot}</AuthLink>
       </p>
-      <SwitchLink question={AT.noAccount} label={AT.signUpLink} href="#/rejestracja" />
+      <SwitchLink question={AT.noAccount} label={AT.signUpLink} to="rejestracja" />
       <ExpertNote question={AT.expertSignInQuestion} label={AT.expertSignIn} path="/logowanie" sztab={sztabAppUrl()} />
     </Frame>
   );
@@ -221,6 +231,8 @@ function CodeScreen({ info, say }: Shared) {
         <ResendButton
           onResend={async () => {
             const r = await resendCode(to, 'signup');
+            // Świeży kod — świeża godzina na kroku kodu.
+            if (r === 'ok') savePending(to, 'signup');
             if (r === 'ok') say(AT.resent, 'rejestracja/kod');
             else f.fail(r);
           }}
@@ -261,14 +273,14 @@ function ForgotScreen({ email, setEmail, info }: Shared) {
         </button>
       </form>
       <p className="ac-switch">
-        <a href="#/logowanie">{AT.backToSignIn}</a>
+        <AuthLink to="logowanie">{AT.backToSignIn}</AuthLink>
       </p>
     </Frame>
   );
 }
 
 /** Kod z maila i nowe hasło na jednym ekranie; po nich od razu do aplikacji. */
-function ResetScreen({ info, say, onRecovering }: Shared & { onRecovering: () => void }) {
+function ResetScreen({ info, say, onRecovering }: Shared & { onRecovering: (mfa: boolean) => void }) {
   const pending = readPending();
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
@@ -287,7 +299,7 @@ function ResetScreen({ info, say, onRecovering }: Shared & { onRecovering: () =>
       // Kod już zużyty: z tej sesji można tylko ustawić hasło — bramka pokaże krok „nowe hasło”.
       if (s !== 'ok') {
         say(FAIL[s], null);
-        onRecovering();
+        onRecovering(s === 'mfa');
       }
     });
   });
@@ -305,6 +317,7 @@ function ResetScreen({ info, say, onRecovering }: Shared & { onRecovering: () =>
         <ResendButton
           onResend={async () => {
             const r = await resendCode(to, 'recovery');
+            if (r === 'ok') savePending(to, 'recovery');
             if (r === 'ok') say(AT.resent, 'haslo/kod');
             else f.fail(r);
           }}
@@ -328,8 +341,10 @@ function ResetScreen({ info, say, onRecovering }: Shared & { onRecovering: () =>
  * Kod do zmiany hasła przyjęty, hasła jeszcze nie ma (przeładowanie, słabe hasło): tylko nowe
  * hasło albo wyjście — bez tego kod z maila wpuszczałby do aplikacji bez ustawienia hasła.
  */
-function NewPasswordScreen({ notice, onDone }: { notice: string | null; onDone: () => void }) {
+function NewPasswordScreen({ notice, needTotp, onDone }: { notice: string | null; needTotp: boolean; onDone: () => void }) {
   const [password, setPassword] = useState('');
+  // Konto z logowaniem dwuetapowym: drugi kod, z aplikacji uwierzytelniającej (serwer odpowiada `mfa`).
+  const [totp, setTotp] = useState<string | null>(needTotp ? '' : null);
   const f = useForm();
   return (
     <Frame title={AT.newPasswordTitle} lead={AT.newPasswordLead} info={notice} focusKey="nowe-haslo">
@@ -339,13 +354,28 @@ function NewPasswordScreen({ notice, onDone }: { notice: string | null; onDone: 
         onSubmit={submitWith(() => {
           if (!f.passwordOk(password)) return;
           void f.run(async () => {
-            const r = await setNewPassword(password);
-            if (r === 'ok') onDone();
-            else f.fail(r);
+            const r = await setNewPassword(password, totp ?? undefined);
+            if (r === 'ok') return onDone();
+            if (r === 'mfa') setTotp((c) => c ?? '');
+            f.fail(r);
           });
         })}
       >
         <PasswordField label={AT.newPassword} value={password} onChange={setPassword} autoComplete="new-password" hint={AT.passwordHint(MIN_PASSWORD)} />
+        {totp !== null && (
+          <label className="fld ac-field">
+            <span>{AT.totp}</span>
+            <input
+              type="text"
+              className="ac-code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={10}
+              value={totp}
+              onChange={(e) => setTotp(e.target.value)}
+            />
+          </label>
+        )}
         <Problem text={f.error} />
         <button type="submit" className="btn wide" disabled={f.busy}>
           {f.busy ? AT.busy : AT.setPassword}

@@ -49,6 +49,7 @@ describe('ustawienia logowania dla produkcji', () => {
     });
     expect(smtp).toMatchObject({ smtp_host: 'smtp.example', rate_limit_email_sent: 100 });
     expect(show('smtp_pass', 'tajne')).toBe('(ustawione)');
+    expect(show('smtp_user', 'resend')).toBe('(ustawione)');
     expect(show('mailer_templates_recovery_content', '<p>{{ .Token }}</p>')).toBe('19 znaków, kod: tak, link: nie');
     expect(diff({ mailer_otp_length: 8, smtp_pass: null }, { mailer_otp_length: 6, smtp_pass: 'x' })).toEqual(['mailer_otp_length', 'smtp_pass']);
     expect(diff({ mailer_otp_length: 6 }, { mailer_otp_length: 6 })).toEqual([]);

@@ -72,6 +72,10 @@ Mail (oba): sam sześciocyfrowy kod, ważny godzinę; nagłówek „GYM TRACKER�
 | 16 | **Usunięta obsługa powrotu z linku** (`?konto=potwierdz|haslo`, `exchangeCodeForSession`). | Maile nie mają linków; w produkcji te linki i tak prowadziły do Sztabu. Mniej kodu, mniej powierzchni ataku. |
 | 17 | **Ekrany aplikacji podzielone na pliki:** `routes.ts` (trasy, pamięć kroku), `ui.tsx` (pola, rama), `AuthScreens.tsx` (ekrany przed logowaniem), `AccessScreens.tsx` (blokada, oczekiwanie, subskrypcja). Sztab: przekierowania w funkcji `redirectFor` ze `switch` zamiast zagnieżdżonego warunku. | Czytelność: plik 719 linii mieszał logowanie z ekranami dostępu i subskrypcji. |
 | 18 | **Testy CI naprawione osobnym commitem** (limit 20 s dla dwóch wolnych testów strony przepisów, `findByText` dla podsumowania nawodnienia). | Bez tego żaden push nie wdroży się na Pages. |
+| 19 | **Po zalogowaniu ekrany konta znikają z historii.** Każdy wpis ekranu konta niesie licznik (`history.state.gtAuth`); po wejściu aplikacja cofa się do pierwszego z nich (`history.go(-n)`) i podmienia go na adres sprzed logowania. Drugie wywołanie w trakcie cofania nic nie robi (StrictMode w dev wywołuje efekt dwa razy — bez blokady druga połowa cofała poza aplikację; złapane w Playwright). | „Wstecz” w aplikacji nie może wracać do formularza logowania ani kodu z maila — to zwykłe oczekiwanie (i wzorzec dużych aplikacji). |
+| 20 | **Znacznik zmiany hasła w `localStorage`, ważny tylko z zapisaną sesją.** | Telefon zamyka PWA w tle, gdy ktoś czyta maila — `sessionStorage` znikał i ktoś z sesją z kodu resetu wchodził do aplikacji bez nowego hasła. |
+| 21 | **Reset hasła na koncie z logowaniem dwuetapowym:** gdy Supabase odpowie `insufficient_aal`, ekran nowego hasła pokazuje pole kodu z aplikacji uwierzytelniającej i podnosi sesję (`mfa.challengeAndVerify`) przed zmianą hasła. | Kod z maila daje sesję pierwszego poziomu; bez tego konto z MFA nie mogło zmienić hasła i nie wiedziało dlaczego. |
+| 22 | **„Wyślij kod ponownie” odnawia godzinę kroku kodu**; `auth:config` maskuje też login poczty (`smtp_user`), nie tylko hasło. | Nowy kod jest ważny godzinę od wysłania — krok kodu nie może wygasnąć wcześniej. Login SMTP bywa kluczem API (Resend), więc nie trafia do terminala. |
 
 ## Wdrożenie (dla właściciela, w tej kolejności)
 
@@ -92,7 +96,9 @@ Mail (oba): sam sześciocyfrowy kod, ważny godzinę; nagłówek „GYM TRACKER�
   niego bez adresu w buildzie); rejestracja → kod → aplikacja z adresem sprzed rejestracji; krok kodu po
   zamknięciu aplikacji; zły kod, „Zmień adres”, adres z kontem → logowanie; logowanie jako osobny ekran,
   niepotwierdzony adres → nowy kod; „wstecz” z kodu; reset kodem; po wylogowaniu — logowanie;
-  przerwana zmiana hasła; wcześniejsze testy bramki i subskrypcji bez zmian.
+  przerwana zmiana hasła (także po wyczyszczeniu `sessionStorage`); ekrany konta zwinięte w historii
+  po wejściu, podwójne wywołanie cofa raz; reset na koncie z MFA (zły i dobry kod TOTP); ponowne
+  wysłanie kodu odnawia krok; wcześniejsze testy bramki i subskrypcji bez zmian.
 - Sztab (Vitest, atrapa `sb`): rejestracja specjalisty ze znacznikiem i kodem → pierwsze kroki; krok
   kodu po przeładowaniu; logowanie bez linku mailem, niepotwierdzony → kod; reset kodem → nowe hasło;
   konto z aplikacji → `/konto-aplikacji` → świadomie pierwsze kroki; konto bez znacznika → jak dotąd.
@@ -102,7 +108,8 @@ Mail (oba): sam sześciocyfrowy kod, ważny godzinę; nagłówek „GYM TRACKER�
   i z liczbą — każdy z kodem, bez linku; kod z maila daje sesję (`type: email` i `recovery`).
 - Przeglądarka (Playwright, 360 px aplikacja / 1200 px Sztab, jasny i ciemny): pełna rejestracja
   w aplikacji z kodem z Mailpit i powrotem do `#/przepisy`, krok kodu po „zamknięciu” aplikacji,
-  logowanie; rejestracja specjalisty kodem → `/start`; konto z aplikacji w Sztabie →
+  logowanie linkiem z ekranu rejestracji, potem „wstecz” nie wraca na ekran konta, „dalej” zostaje
+  w `#/przepisy`; rejestracja specjalisty kodem → `/start`; konto z aplikacji w Sztabie →
   `/konto-aplikacji`; reset hasła w Sztabie kodem. Bez błędów w konsoli.
 
 ## Poza zakresem

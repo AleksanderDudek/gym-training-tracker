@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AccountGate } from './Gate';
 import { ACCOUNT_KEY, AUTH_STORAGE_KEY } from './store';
 import type { AccountMemo } from './store';
+import { leaveAuthRoutes } from './routes';
 
 /**
  * Bramka kont z atrapą biblioteki logowania (`./client`) i atrapą funkcji bazy (`fetch` na
@@ -29,6 +30,12 @@ const fake = vi.hoisted(() => {
       return { error: null };
     }),
     stopAutoRefresh: vi.fn(async () => {}),
+    mfa: {
+      listFactors: vi.fn(async () => ({ data: { all: [], totp: [{ id: 'totp-1' }] }, error: null })),
+      challengeAndVerify: vi.fn(async ({ code }: { code: string }) =>
+        code === '246810' ? { data: {}, error: null } : { data: null, error: { name: 'AuthApiError', code: 'mfa_verification_failed', status: 422 } },
+      ),
+    },
   };
   return f;
 });
@@ -98,7 +105,7 @@ beforeEach(async () => {
   subReply = {};
   other = {};
   calls.length = 0;
-  for (const fn of Object.values(fake)) if (typeof fn === 'function' && 'mockClear' in fn) fn.mockClear();
+  for (const fn of [...Object.values(fake), ...Object.values(fake.mfa)]) if (typeof fn === 'function' && 'mockClear' in fn) fn.mockClear();
   stubRpc();
 });
 
@@ -168,10 +175,15 @@ describe('bramka', () => {
     expect(screen.getByRole('button', { name: /^Wyślij ponownie za \d+ s$/ })).toBeDisabled();
 
     // Sześć cyfr — potwierdzenie samo, bez szukania przycisku; od razu zalogowany.
+    const go = vi.spyOn(window.history, 'go');
     await user.type(screen.getByLabelText('Kod z maila'), '123456');
     expect(fake.verifyOtp).toHaveBeenCalledWith({ email: 'ola@example.com', token: '123456', type: 'email' });
     expect(await screen.findByText('aplikacja')).toBeInTheDocument();
     expect(window.location.hash).toBe('#/wspolpraca/zaproszenie?z=abc');
+    // Ekrany konta zwinięte w historii: „wstecz” w aplikacji nie wraca do kodu ani rejestracji.
+    expect(go).toHaveBeenCalledWith(-1);
+    expect(window.history.state).toBeNull();
+    go.mockRestore();
     expect(JSON.parse(localStorage.getItem(ACCOUNT_KEY)!)).toMatchObject({ userId: ME.id, email: ME.email, access: 'allowed' });
     expect(calls.at(-1)).toEqual({ name: 'app_account', auth: 'Bearer token-1' });
     // Niedokończony kod niczego już nie trzyma.
@@ -426,7 +438,8 @@ describe('bramka', () => {
     expect(screen.queryByLabelText('Kod z maila')).toBeNull();
     first.unmount();
 
-    // „Przeładowanie”: sesja jest, sprawdzenie w tle zapisuje konto — a ekran dalej czeka na hasło.
+    // Telefon zamknął aplikację (pamięć karty znika): sesja jest, sprawdzenie w tle zapisuje konto — a ekran dalej czeka na hasło.
+    sessionStorage.clear();
     render(app());
     expect(await screen.findByText('Kod przyjęty. Zostało nowe hasło.')).toBeInTheDocument();
     await waitFor(() => expect(localStorage.getItem(ACCOUNT_KEY)).not.toBeNull());
@@ -435,6 +448,70 @@ describe('bramka', () => {
     await user.click(screen.getByRole('button', { name: 'Anuluj zmianę hasła' }));
     expect(await screen.findByRole('heading', { name: 'Zaloguj się' })).toBeInTheDocument();
     expect(localStorage.getItem(ACCOUNT_KEY)).toBeNull();
+  });
+
+  test('wyjście z ekranów konta wywołane dwa razy (StrictMode) cofa historię tylko raz', async () => {
+    window.history.replaceState({ gtAuth: 0 }, '', '/#/rejestracja');
+    window.history.pushState({ gtAuth: 1 }, '', '/#/logowanie');
+    const go = vi.spyOn(window.history, 'go');
+    leaveAuthRoutes();
+    leaveAuthRoutes();
+    expect(go).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(window.location.hash).toBe('#/'));
+    expect(window.history.state).toBeNull();
+    go.mockRestore();
+  });
+
+  test('reset hasła na koncie z logowaniem dwuetapowym — drugi kod z aplikacji uwierzytelniającej, potem aplikacja', async () => {
+    fake.verifyOtp.mockImplementation(async () => {
+      signedIn();
+      localStorage.setItem(AUTH_STORAGE_KEY, '{}');
+      return { data: { session: fake.session }, error: null };
+    });
+    fake.updateUser
+      .mockResolvedValueOnce({ data: {}, error: { name: 'AuthApiError', code: 'insufficient_aal', status: 401 } } as never)
+      .mockResolvedValueOnce({ data: {}, error: null } as never);
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/#/haslo');
+    render(app());
+    await user.type(await screen.findByLabelText('E-mail'), 'ola@example.com');
+    await user.click(screen.getByRole('button', { name: 'Wyślij kod' }));
+    await user.type(await screen.findByLabelText('Kod z maila'), '654321');
+    await user.type(screen.getByLabelText('Nowe hasło'), 'nowe hasło na lata');
+    await user.click(screen.getByRole('button', { name: 'Ustaw hasło' }));
+    expect(await screen.findByText('To konto ma logowanie dwuetapowe — wpisz też kod z aplikacji uwierzytelniającej.')).toBeInTheDocument();
+    const totp = screen.getByLabelText('Kod z aplikacji uwierzytelniającej');
+    await user.type(screen.getByLabelText('Nowe hasło'), 'nowe hasło na lata');
+    await user.type(totp, '111111');
+    await user.click(screen.getByRole('button', { name: 'Ustaw hasło' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Zły albo wygasły kod z aplikacji uwierzytelniającej.');
+    await user.clear(totp);
+    await user.type(totp, '246 810');
+    await user.click(screen.getByRole('button', { name: 'Ustaw hasło' }));
+    expect(fake.mfa.challengeAndVerify).toHaveBeenLastCalledWith({ factorId: 'totp-1', code: '246810' });
+    expect(await screen.findByText('aplikacja')).toBeInTheDocument();
+  });
+
+  test('„Wyślij kod ponownie” daje krokowi kodu świeżą godzinę', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fake.signUp.mockResolvedValue({ data: { user: { identities: [{}] }, session: null }, error: null });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      render(app());
+      await user.type(await screen.findByLabelText('E-mail'), 'ola@example.com');
+      await user.type(screen.getByLabelText('Hasło'), 'dziesiec znakow');
+      await user.click(screen.getByRole('button', { name: 'Załóż konto' }));
+      expect(await screen.findByRole('heading', { name: 'Sprawdź skrzynkę' })).toBeInTheDocument();
+      // Kod wysłany 50 minut temu — za chwilę krok kodu by wygasł.
+      const pending = JSON.parse(localStorage.getItem('gt-auth-pending')!) as { at: number };
+      localStorage.setItem('gt-auth-pending', JSON.stringify({ ...pending, at: Date.now() - 50 * 60_000 }));
+      for (let s = 0; s <= 60; s++) await act(() => vi.advanceTimersByTimeAsync(1000));
+      await user.click(screen.getByRole('button', { name: 'Wyślij kod ponownie' }));
+      expect(await screen.findByText('Wysłane. Sprawdź skrzynkę.')).toBeInTheDocument();
+      expect(JSON.parse(localStorage.getItem('gt-auth-pending')!).at as number).toBeGreaterThan(Date.now() - 5_000);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('ekran blokady: kopia danych bez dziennika jedzenia — powiedziane wprost', async () => {
