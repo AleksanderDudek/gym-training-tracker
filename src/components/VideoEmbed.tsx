@@ -1,6 +1,30 @@
 import { useState } from 'react';
-import type { VideoRef } from '../types';
-import { text } from '../i18n';
+import { gearOf } from '../data/exercises';
+import { VIDEOS } from '../data/videos';
+import type { ExerciseId, ExerciseVideos, VideoRef } from '../types';
+import { LANG, text } from '../i18n';
+
+/** Po angielsku polskie filmy schodzą z listy — chyba że innych do tego ćwiczenia nie ma. */
+const forLang = (list: VideoRef[]): VideoRef[] => {
+  if (LANG === 'pl') return list;
+  const rest = list.filter((v) => v.lang !== 'pl');
+  return rest.length ? rest : list;
+};
+
+/** Filmy ćwiczenia w języku aplikacji — strona ćwiczenia i arkusz „Jak to zrobić?”. */
+export function videosOf(id: ExerciseId): ExerciseVideos {
+  const all = VIDEOS[id];
+  return all ? { main: forLang(all.main), kb: forLang(all.kb) } : { main: [], kb: [] };
+}
+
+/**
+ * Filmy do arkusza w treningu, jedną listą: najpierw te ze sprzętem, którym ćwiczenie się robi.
+ * Martwy ciąg z kettlebell zaczyna się od nagrań z odważnikiem, a nie od sztangi.
+ */
+export function techniqueVideos(id: ExerciseId): VideoRef[] {
+  const { main, kb } = videosOf(id);
+  return gearOf(id) === 'kettlebell' ? [...kb, ...main] : [...main, ...kb];
+}
 
 const T = text({
   pl: {

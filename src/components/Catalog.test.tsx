@@ -54,7 +54,7 @@ describe('„Jak to zrobić?” w treningu prowadzonym', () => {
     };
     state.session = session;
     render(<GuidedSession {...guidedProps(state)} />);
-    const btn = screen.getByRole('button', { name: /^Technika: .+ — animacja, mięśnie i wskazówki$/ });
+    const btn = screen.getByRole('button', { name: /^Technika: .+ — animacja, (filmy, )?mięśnie i wskazówki$/ });
     expect(btn).toHaveTextContent('Jak to zrobić?');
     // Przycisk przed „Zrobione”, nie pod nim.
     const done = screen.getByRole('button', { name: 'Zrobione' });
