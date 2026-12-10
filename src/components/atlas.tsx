@@ -14,14 +14,14 @@ import { MODE_NAMES } from '../engine/hints';
 import { P, exercisesByGroup, levelLabel, planLabel } from '../engine/plan';
 import { exercisePath, go, snackAddPath, workoutEditPath, workoutNewPath } from '../routing';
 import { Chip, EmptyState } from './ui';
-import { VideoEmbed } from './VideoEmbed';
+import { VideoEmbed, videosOf } from './VideoEmbed';
 import { SupportLine } from './Support';
 import { kcalText } from './Cardio';
 import { SectionSwitch } from './Design';
 import { profileOf } from '../engine/energy';
 import { exercisePlannedBurn } from '../engine/burn';
 import type { AppState, ExerciseId, Gear } from '../types';
-import { LANG, LOCALE, pluralEn, text } from '../i18n';
+import { LOCALE, pluralEn, text } from '../i18n';
 
 const T = text({
   pl: {
@@ -145,12 +145,6 @@ const GEAR_FILTERS: AtlasFilter[] = [
   'bodyweight',
 ];
 
-/** Po angielsku polskie filmy schodzą z listy — chyba że innych do tego ćwiczenia nie ma. */
-const forLang = <V extends { lang: string }>(list: V[]): V[] => {
-  if (LANG === 'pl') return list;
-  const rest = list.filter((v) => v.lang !== 'pl');
-  return rest.length ? rest : list;
-};
 
 /** Biblioteka czy katalog — pamiętane w karcie, żeby powrót strzałką z ćwiczenia trafiał w to samo. */
 const VIEW_KEY = 'gt:atlas-view';
@@ -314,8 +308,7 @@ export function ExercisePage({ state, id }: { state: AppState; id: ExerciseId })
 
   const p = P(state, id);
   const move = ANIM[id];
-  const all = VIDEOS[id] ?? { main: [], kb: [] };
-  const videos = { main: forLang(all.main), kb: forLang(all.kb) };
+  const videos = videosOf(id);
   const stages = m.stages ? STAGES[m.stages] : null;
   const stepsSrc = stepsSrcOf(id);
   const adopted = adoptedDef(id);

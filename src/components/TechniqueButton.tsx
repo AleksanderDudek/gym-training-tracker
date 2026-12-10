@@ -2,6 +2,7 @@ import { createContext, lazy, Suspense, useContext, useState, type ReactNode } f
 import { CirclePlay } from 'lucide-react';
 import { ANIM } from '../data/anim';
 import { ex } from '../data/exercises';
+import { VIDEOS } from '../data/videos';
 import type { AppState, ExerciseId } from '../types';
 import { stepsSrcOf } from './Catalog';
 import { track } from '../stats';
@@ -13,16 +14,20 @@ const T = text({
   pl: {
     how: 'Jak to zrobić?',
     howNext: (name: string) => `Jak zrobić: ${name}`,
-    what: (move: boolean, steps: boolean) =>
-      [move && 'ruch na animacji', steps && 'kroki', 'pracujące mięśnie', !steps && 'na co uważać'].filter(Boolean).join(' · '),
-    aria: (name: string) => `Technika: ${name} — animacja, mięśnie i wskazówki`,
+    what: (move: boolean, videos: boolean, steps: boolean) =>
+      [move && 'ruch na animacji', videos && 'filmy', steps && 'kroki', 'pracujące mięśnie', !steps && 'na co uważać']
+        .filter(Boolean)
+        .join(' · '),
+    aria: (name: string, videos: boolean) => `Technika: ${name} — animacja, ${videos ? 'filmy, ' : ''}mięśnie i wskazówki`,
   },
   en: {
     how: 'How do I do it?',
     howNext: (name: string) => `How to do: ${name}`,
-    what: (move: boolean, steps: boolean) =>
-      [move && 'animated movement', steps && 'steps', 'working muscles', !steps && 'what to watch'].filter(Boolean).join(' · '),
-    aria: (name: string) => `Technique: ${name} — animation, muscles and tips`,
+    what: (move: boolean, videos: boolean, steps: boolean) =>
+      [move && 'animated movement', videos && 'videos', steps && 'steps', 'working muscles', !steps && 'what to watch']
+        .filter(Boolean)
+        .join(' · '),
+    aria: (name: string, videos: boolean) => `Technique: ${name} — animation, ${videos ? 'videos, ' : ''}muscles and tips`,
   },
 });
 
@@ -76,13 +81,14 @@ export function TechniqueButton({
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const name = ex(id).name;
+  const videos = !!VIDEOS[id];
   return (
     <>
       <button
         type="button"
         className={`tech-btn${next ? ' tech-next' : ''}`}
         aria-haspopup="dialog"
-        aria-label={T.aria(name)}
+        aria-label={T.aria(name, videos)}
         onClick={() => {
           track('technique', where);
           if (host) return host(id);
@@ -93,7 +99,7 @@ export function TechniqueButton({
         <CirclePlay aria-hidden="true" size={next ? 20 : 26} strokeWidth={2} />
         <span className="tech-txt">
           <b>{next ? T.howNext(name) : T.how}</b>
-          {!next && <small>{T.what(!!ANIM[id], !!stepsSrcOf(id))}</small>}
+          {!next && <small>{T.what(!!ANIM[id], videos, !!stepsSrcOf(id))}</small>}
         </span>
         <span className="tech-go" aria-hidden="true">
           ›

@@ -2341,7 +2341,10 @@ postacią z ustawień (Gustaw / Gosia). To te same 16 partii co „Mięśnie w t
 
 **„Jak to zrobić?” w treningu prowadzonym** to wyraźny przycisk pod nazwą ćwiczenia (zamiast
 szarego „Technika” na dole karty). Otwiera arkusz nad treningiem: goryl w ruchu, na co uważać,
-kroki z katalogu i mapa mięśni, z odnośnikiem do pełnej strony z filmami. W przerwie przed nowym
+filmy z YouTube, kroki z katalogu i mapa mięśni, z odnośnikiem do pełnej strony ćwiczenia. Filmy
+stoją w pasku przewijanym w bok — najpierw nagrania z kettlebell, potem ogólne; odtwarzacz
+wchodzi dopiero po stuknięciu miniatury, gra w arkuszu, a zamknięcie arkusza go zatrzymuje.
+Ćwiczenie z katalogu bez wybranych filmów dostaje wyszukiwanie w YouTube. W przerwie przed nowym
 ćwiczeniem ten sam przycisk pokazuje technikę następnego ruchu; w widoku listy stoi w karcie.
 
 Porównanie z openGym i źródła: `docs/research/opengym-vs-gym-tracker.md`.

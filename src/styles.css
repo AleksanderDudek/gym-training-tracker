@@ -1589,6 +1589,11 @@
   .tech-part h3{margin:0 0 6px;font-family:var(--display);font-weight:600;font-size:17px}
   .tech-part p{margin:0 0 6px;line-height:1.5;font-size:15px}
   .tech-full{margin:4px 0 0}
+  /* Filmy w arkuszu: pasek w bok, następna miniatura wystaje — widać, że jest ich więcej. */
+  .vids-strip{display:grid;grid-auto-flow:column;grid-auto-columns:min(80%,300px);gap:12px;overflow-x:auto;
+    scroll-snap-type:x mandatory;overscroll-behavior-x:contain;padding-bottom:6px}
+  .vids-strip .vid{scroll-snap-align:start}
+  .tech-part .tech-note{margin:6px 0 0;font-size:13px;line-height:1.4;color:var(--ink-soft)}
 
   /* Anonimowe statystyki: pytanie na Dziś i karta w Ustawieniach */
   .stats-ask{border-left:4px solid var(--c-blue)}
