@@ -12,7 +12,7 @@ import {
   ladderFor,
 } from '../data/exercises';
 import { AccountCard } from '../account/AccountCard';
-import { acwr } from '../engine/math';
+import { acwr, loadZone } from '../engine/math';
 import { P, exercisesByGroup } from '../engine/plan';
 import { ExerciseCard } from './ExerciseCard';
 import { CircuitHead, PairHead, PrepContent, blocksOf, cueFor, tagOf } from './Structure';
@@ -29,6 +29,7 @@ import { GarminCard } from './Garmin';
 import { PhoneCard } from './Phone';
 import { LinkCard } from './LinkEntry';
 import { PromoCard } from './Promo';
+import { Group, JumpNav } from './JumpNav';
 import type { PullResult } from '../garmin';
 import type { PhonePull } from '../phone';
 import { SupportLine } from './Support';
@@ -36,11 +37,15 @@ import { ContactLinks } from './Contact';
 import { Segmented } from './ui';
 import { previewCheer } from '../cheers';
 import { unlockSound } from '../coach';
-import { text } from '../i18n';
+import { num, pluralEn, text } from '../i18n';
+import { plural } from '../engine/quips';
 import type { AppState, EffortKey, ExerciseId, ReadyKey, ReminderPrefs, SetResult, Workout } from '../types';
 
 /** Kod weryfikacji witryny w programie partnerskim Mitgo (Admitad). */
 const MITGO_CODE = 'bcbc';
+
+/** Grupy Ustawień (prawo Millera: pięć nazwanych grup zamiast dwudziestu kart jedna pod drugą). */
+type SettingsGroup = 'look' | 'train' | 'devices' | 'data' | 'help' | 'reset';
 
 const T = text({
   pl: {
@@ -196,6 +201,15 @@ const T = text({
     aboutText: 'GYM TRACKER — darmowy trening siłowy z automatyczną progresją, dziennikiem jedzenia i katalogiem ćwiczeń. Działa w przeglądarce, bez reklam, a dane zostają na urządzeniu. Autor: Aleksander Dudek.',
     aboutMore: 'Szczegóły, licencje i źródła →',
     verify: (code: string) => `Kod weryfikacyjny Mitgo: ${code}`,
+    howMore: (n: number) => `Pokaż ${n} ${plural(n, ['zasadę', 'zasady', 'zasad'])}`,
+    groups: {
+      look: ['Wygląd i język', 'Wygląd'],
+      train: ['Trening', 'Trening'],
+      devices: ['Przypomnienia i urządzenia', 'Urządzenia'],
+      data: ['Twoje dane', 'Dane'],
+      help: ['Pomoc i informacje', 'Pomoc'],
+      reset: ['Usuwanie danych', 'Usuwanie'],
+    } as Record<SettingsGroup, [string, string]>,
   },
   en: {
     deload: 'Lighter week',
@@ -342,6 +356,15 @@ const T = text({
     aboutText: 'GYM TRACKER — free strength training with automatic progression, a food diary and an exercise catalogue. Runs in the browser, no ads, and your data stays on your device. Made by Aleksander Dudek.',
     aboutMore: 'Details, licences and sources →',
     verify: (code: string) => `Mitgo verification code: ${code}`,
+    howMore: (n: number) => `Show ${n} ${pluralEn(n, 'principle', 'principles')}`,
+    groups: {
+      look: ['Appearance and language', 'Appearance'],
+      train: ['Training', 'Training'],
+      devices: ['Reminders and devices', 'Devices'],
+      data: ['Your data', 'Data'],
+      help: ['Help and information', 'Help'],
+      reset: ['Deleting data', 'Delete'],
+    },
   },
 });
 
@@ -478,17 +501,13 @@ export function LoadGauge({ state }: { state: AppState }) {
     );
   }
   const pos = Math.max(0, Math.min(100, (a / 2) * 100));
-  const verdict =
-    a > 1.5
-      ? T.loadHigh
-      : a < 0.8
-        ? T.loadLow
-        : T.loadOk;
+  const zone = loadZone(a);
+  const verdict = zone === 'high' ? T.loadHigh : zone === 'low' ? T.loadLow : T.loadOk;
 
   return (
     <div className="gauge">
       <h2 style={{ margin: '0 0 4px', fontSize: 15 }}>
-        {T.load} — {a.toFixed(2)}
+        {T.load} — {num(a, 2)}
       </h2>
       <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-soft)' }}>{T.loadHow}</p>
       <div className="gbar">
@@ -550,215 +569,267 @@ export function SettingsView({
   const [text, setText] = useState(state.cfg.weights.join(', '));
   const groups = exercisesByGroup();
 
+  // Podpis grupy i krótka nazwa do skrótu „Przejdź do”; usuwanie danych bez skrótu — tam się nie skacze.
+  const group = (key: SettingsGroup, children: ReactNode) => (
+    <Group id={`ust-${key}`} title={T.groups[key][0]}>
+      {children}
+    </Group>
+  );
+  const jump = (['look', 'train', 'devices', 'data', 'help'] as const).map((key) => ({
+    id: `ust-${key}`,
+    label: T.groups[key][1],
+  }));
+
   return (
     <>
       {/* Konto (gdy konta są włączone): kto jest zalogowany — pierwsze, czego się tu szuka. */}
       <AccountCard onToast={onToast} />
-      {/* Polecenie na samej górze: ustawienia odwiedza ten, kto już aplikację zna i lubi. */}
-      <PromoCard />
-      <LanguageCard />
-      <ThemeCard />
-      {onInstall && (
-        <div className="grp">
-          <h2>{T.home}</h2>
-          <p className="tight">{T.homeText}</p>
-          <button className="btn ghost sm" onClick={onInstall}>
-            {T.homeHow}
-          </button>
-        </div>
-      )}
-      <RemindersCard state={state} onPrefs={onReminders} onToast={onToast} />
-      <GarminCard state={state} onSync={onWatchSync} onToast={onToast} onFeedback={onFeedback} />
-      <PhoneCard state={state} onSync={onPhoneSync} onToast={onToast} />
-      <LinkCard />
+      <JumpNav items={jump} />
 
-      <div className="grp">
-        <h2>{T.clock}</h2>
-        <p className="tight">{T.clockText}</p>
-        <Segmented
-          label={T.clock}
-          options={ON_OFF}
-          value={state.cfg.clock === false ? 'off' : 'on'}
-          onChange={(v) => onClockPref(v === 'on')}
-        />
-        <p className="hint">{T.clockHint}</p>
-      </div>
-
-      <div className="grp">
-        <h2>{T.cheers}</h2>
-        <p className="tight">{T.cheersText}</p>
-        <Segmented
-          label={T.cheers}
-          options={ON_OFF}
-          value={state.cfg.cheers === false ? 'off' : 'on'}
-          onChange={(v) => onCheersPref(v === 'on')}
-        />
-        <button
-          className="btn ghost sm"
-          style={{ marginTop: 10 }}
-          onClick={() => {
-            // Odsłuch prosto ze stuknięcia: kontekst dźwięku rusza teraz, okrzyk gra, gdy plik dojdzie.
-            unlockSound();
-            previewCheer();
-          }}
-        >
-          {T.cheersListen}
-        </button>
-        <p className="hint">{T.cheersHint}</p>
-      </div>
-
-      {onFeedback && (
-        <div className="grp">
-          <h2>{T.feedback}</h2>
-          <p className="tight">{T.feedbackText}</p>
-          <button className="btn ghost sm" onClick={onFeedback}>
-            {T.write}
-          </button>
-        </div>
+      {group(
+        'look',
+        <>
+          <LanguageCard />
+          <ThemeCard />
+          {onInstall && (
+            <div className="grp">
+              <h2>{T.home}</h2>
+              <p className="tight">{T.homeText}</p>
+              <button className="btn ghost sm" onClick={onInstall}>
+                {T.homeHow}
+              </button>
+            </div>
+          )}
+        </>,
       )}
 
-      <div className="grp">
-        <h2>{T.contact}</h2>
-        <p className="tight">{T.contactText}</p>
-        <ContactLinks />
-      </div>
+      {group(
+        'train',
+        <>
+          <div className="grp">
+            <h2>{T.clock}</h2>
+            <p className="tight">{T.clockText}</p>
+            <Segmented
+              label={T.clock}
+              options={ON_OFF}
+              value={state.cfg.clock === false ? 'off' : 'on'}
+              onChange={(v) => onClockPref(v === 'on')}
+            />
+            <p className="hint">{T.clockHint}</p>
+          </div>
 
-      <div className="grp">
-        <h2>{T.kettlebells}</h2>
-        <p>{T.kettlebellsText}</p>
-        <input type="text" value={text} onChange={(e) => setText(e.target.value)} />
-        <div style={{ height: 10 }} />
-        <button
-          className="btn"
-          onClick={() =>
-            onWeights(
-              text
-                .split(',')
-                .map((x) => parseFloat(x.trim()))
-                .filter((x) => x > 0)
-                .sort((a, b) => a - b),
-            )
-          }
-        >
-          {T.saveList}
-        </button>
-      </div>
+          <div className="grp">
+            <h2>{T.cheers}</h2>
+            <p className="tight">{T.cheersText}</p>
+            <Segmented
+              label={T.cheers}
+              options={ON_OFF}
+              value={state.cfg.cheers === false ? 'off' : 'on'}
+              onChange={(v) => onCheersPref(v === 'on')}
+            />
+            <button
+              className="btn ghost sm"
+              style={{ marginTop: 10 }}
+              onClick={() => {
+                // Odsłuch prosto ze stuknięcia: kontekst dźwięku rusza teraz, okrzyk gra, gdy plik dojdzie.
+                unlockSound();
+                previewCheer();
+              }}
+            >
+              {T.cheersListen}
+            </button>
+            <p className="hint">{T.cheersHint}</p>
+          </div>
 
-      <div className="grp">
-        <h2>{T.calibration}</h2>
-        <p>{T.calibrationText}</p>
-        <p className="tight">{T.inCalib(ALL.filter((id) => P(state, id).phase === 'calib').length, ALL.length)}</p>
-        <div style={{ marginTop: 10 }}>
-          <button className="btn ghost sm" onClick={onRecalibrate}>
-            {T.remeasure}
-          </button>
-        </div>
-      </div>
+          <div className="grp">
+            <h2>{T.kettlebells}</h2>
+            <p>{T.kettlebellsText}</p>
+            <input type="text" value={text} onChange={(e) => setText(e.target.value)} />
+            <div style={{ height: 10 }} />
+            <button
+              className="btn ghost"
+              onClick={() =>
+                onWeights(
+                  text
+                    .split(',')
+                    .map((x) => parseFloat(x.trim()))
+                    .filter((x) => x > 0)
+                    .sort((a, b) => a - b),
+                )
+              }
+            >
+              {T.saveList}
+            </button>
+          </div>
 
-      <div className="grp">
-        <h2>{T.start}</h2>
-        <p>{T.startText}</p>
-        {/* Biblioteka ma ponad sto ćwiczeń — bez zwijanych partii ta sekcja byłaby ścianą. */}
-        {Object.entries(groups).map(([g, ids]) => {
-          const weighted = ids.filter((id) => WEIGHTED.includes(id));
-          if (!weighted.length) return null;
-          return (
-            <details className="gsel" key={g}>
-              <summary>
-                {groupLabel(g)} <i>{weighted.length}</i>
-              </summary>
-              {weighted.map((id) => (
-                <div className="wsel" key={id}>
-                  <span>
-                    {ex(id).name}
-                    <i className="gear">{GEAR_LABEL[gearOf(id)]}</i>
-                  </span>
-                  <select
-                    value={String(P(state, id).weight ?? '')}
-                    onChange={(e) => onStartWeight(id, Number(e.target.value))}
-                  >
-                    {ladderFor(state, id).map((w) => (
-                      <option key={w} value={w}>
-                        {w} kg
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ))}
-            </details>
-          );
-        })}
-      </div>
+          <div className="grp">
+            <h2>{T.calibration}</h2>
+            <p>{T.calibrationText}</p>
+            <p className="tight">{T.inCalib(ALL.filter((id) => P(state, id).phase === 'calib').length, ALL.length)}</p>
+            <div style={{ marginTop: 10 }}>
+              <button className="btn ghost sm" onClick={onRecalibrate}>
+                {T.remeasure}
+              </button>
+            </div>
+          </div>
+
+          <div className="grp">
+            <h2>{T.start}</h2>
+            <p>{T.startText}</p>
+            {/* Biblioteka ma ponad sto ćwiczeń — bez zwijanych partii ta sekcja byłaby ścianą. */}
+            {Object.entries(groups).map(([g, ids]) => {
+              const weighted = ids.filter((id) => WEIGHTED.includes(id));
+              if (!weighted.length) return null;
+              return (
+                <details className="gsel" key={g}>
+                  <summary>
+                    {groupLabel(g)} <i>{weighted.length}</i>
+                  </summary>
+                  {weighted.map((id) => (
+                    <div className="wsel" key={id}>
+                      <span>
+                        {ex(id).name}
+                        <i className="gear">{GEAR_LABEL[gearOf(id)]}</i>
+                      </span>
+                      <select
+                        value={String(P(state, id).weight ?? '')}
+                        onChange={(e) => onStartWeight(id, Number(e.target.value))}
+                      >
+                        {ladderFor(state, id).map((w) => (
+                          <option key={w} value={w}>
+                            {w} kg
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ))}
+                </details>
+              );
+            })}
+          </div>
+        </>,
+      )}
 
       <div className="wrap">
         <SupportLine compact />
       </div>
 
-      <div className="grp">
-        <h2>{T.intro}</h2>
-        <p>{T.introText}</p>
-        <button className="btn ghost sm" onClick={onIntro}>
-          {T.introShow}
-        </button>
-      </div>
+      {group(
+        'devices',
+        <>
+          <RemindersCard state={state} onPrefs={onReminders} onToast={onToast} />
+          <GarminCard state={state} onSync={onWatchSync} onToast={onToast} onFeedback={onFeedback} />
+          <PhoneCard state={state} onSync={onPhoneSync} onToast={onToast} />
+          <LinkCard />
+        </>,
+      )}
 
-      <div className="grp">
-        <h2>{T.backup}</h2>
-        <p>{T.backupText}</p>
-        <div className="btnrow">
-          <button className="btn" onClick={onExport}>
-            {T.exportFile}
+      {group(
+        'data',
+        <>
+          <div className="grp">
+            <h2>{T.backup}</h2>
+            <p>{T.backupText}</p>
+            <div className="btnrow">
+              <button className="btn ghost" onClick={onExport}>
+                {T.exportFile}
+              </button>
+              <label className="btn ghost" style={{ cursor: 'pointer' }}>
+                {T.importFile}
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) onImport(f);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+
+          <ReportExportCard state={state} onToast={onToast} />
+
+          <CsvExportCard state={state} onToast={onToast} />
+
+          <StatsCard />
+        </>,
+      )}
+
+      {group(
+        'help',
+        <>
+          <div className="grp">
+            <h2>{T.intro}</h2>
+            <p>{T.introText}</p>
+            <button className="btn ghost sm" onClick={onIntro}>
+              {T.introShow}
+            </button>
+          </div>
+
+          {/* Dziewięć akapitów zasad pod rozwijaczem: zdanie wstępu mówi, o czym są — reszta na życzenie. */}
+          <div className="grp">
+            <h2>{T.how}</h2>
+            <p className="tight">{T.howLead}</p>
+            <details className="why">
+              <summary>{T.howMore(T.rules.length)}</summary>
+              <div>
+                {T.rules.map((rule, i) => (
+                  <p key={i}>{rule}</p>
+                ))}
+              </div>
+            </details>
+          </div>
+
+          <HealthCard />
+
+          {onFeedback && (
+            <div className="grp">
+              <h2>{T.feedback}</h2>
+              <p className="tight">{T.feedbackText}</p>
+              <button className="btn ghost sm" onClick={onFeedback}>
+                {T.write}
+              </button>
+            </div>
+          )}
+
+          <div className="grp">
+            <h2>{T.contact}</h2>
+            <p className="tight">{T.contactText}</p>
+            <ContactLinks />
+          </div>
+
+          {/*
+            Polecenie pod koniec, nie na samej górze: pierwsze miejsce należy do tego, po co się do
+            ustawień przychodzi. Koniec listy też zostaje w pamięci (efekt pozycji w szeregu).
+          */}
+          <PromoCard />
+
+          {/* Kod z programu partnerskiego Mitgo: moderator szuka go w sekcji „O aplikacji”. Nie zmieniać
+              ani nie usuwać, dopóki weryfikacja się nie skończy (to samo w public/o-aplikacji.html). */}
+          <div className="grp" id="o-aplikacji">
+            <h2>{T.about}</h2>
+            <p>{T.aboutText}</p>
+            <p className="tight">{T.verify(MITGO_CODE)}</p>
+            <a className="vidlink" href="o-aplikacji.html" target="_blank" rel="noopener">
+              {T.aboutMore}
+            </a>
+          </div>
+        </>,
+      )}
+
+      {group(
+        'reset',
+        <div className="grp">
+          <h2>{T.reset}</h2>
+          <p>{T.resetText}</p>
+          <button className="btn ghost" onClick={onReset}>
+            {T.resetAll}
           </button>
-          <label className="btn ghost" style={{ cursor: 'pointer' }}>
-            {T.importFile}
-            <input
-              type="file"
-              accept="application/json,.json"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) onImport(f);
-                e.target.value = '';
-              }}
-            />
-          </label>
-        </div>
-      </div>
-
-      <ReportExportCard state={state} onToast={onToast} />
-
-      <CsvExportCard state={state} onToast={onToast} />
-
-      <div className="grp">
-        <h2>{T.how}</h2>
-        <p className="tight">{T.howLead}</p>
-        {T.rules.map((rule, i) => (
-          <p key={i}>{rule}</p>
-        ))}
-      </div>
-
-      <HealthCard />
-
-      <StatsCard />
-
-      {/* Kod z programu partnerskiego Mitgo: moderator szuka go w sekcji „O aplikacji”. Nie zmieniać
-          ani nie usuwać, dopóki weryfikacja się nie skończy (to samo w public/o-aplikacji.html). */}
-      <div className="grp" id="o-aplikacji">
-        <h2>{T.about}</h2>
-        <p>{T.aboutText}</p>
-        <p className="tight">{T.verify(MITGO_CODE)}</p>
-        <a className="vidlink" href="o-aplikacji.html" target="_blank" rel="noopener">
-          {T.aboutMore}
-        </a>
-      </div>
-
-      <div className="grp">
-        <h2>{T.reset}</h2>
-        <p>{T.resetText}</p>
-        <button className="btn ghost" onClick={onReset}>
-          {T.resetAll}
-        </button>
-      </div>
+        </div>,
+      )}
 
       <footer>
         {T.local}

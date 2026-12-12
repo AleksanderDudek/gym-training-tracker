@@ -44,6 +44,8 @@ export const scenario: Scenario = {
     s.beat('card');
     await s.reveal(page.getByRole('heading', { name: RECIPE }), { block: 'start' });
     await s.pause(3000);
+    // Składniki i zamiany są pod rozwijaczem, którego nagłówek wymienia składniki po nazwie.
+    await s.tap(page.getByRole('article', { name: RECIPE }).locator('summary').first(), 'Składniki', { after: 900 });
     await s.scroll(330, { ms: 1000 });
     await s.pause(2000);
 

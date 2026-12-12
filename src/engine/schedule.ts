@@ -210,6 +210,62 @@ export interface PlanStats {
   alive: number;
 }
 
+/** Postęp jednego tygodnia planu — kropki na karcie planu na ekranie Dziś. */
+export interface WeekProgress {
+  week: number;
+  /** Ile tygodni ma rozpisany plan. */
+  weeks: number;
+  /** Terminy tego tygodnia zrobione (także nadrobione). */
+  done: number;
+  total: number;
+  /** Terminy tego tygodnia po kolei — do kropek. */
+  days: Pick<PlannedDay, 'date' | 'status'>[];
+}
+
+/**
+ * Tydzień, w którym leży „teraz” (`planStats().week`): ile terminów zrobionych z ilu. Niedokończony
+ * tydzień widziany na ekranie Dziś ciągnie do domknięcia (efekt Zeigarnik) — a liczy go ta sama
+ * rozpiska, z której Plan rysuje swoje tygodnie.
+ */
+export function weekProgress(schedule: Schedule, week: number): WeekProgress | null {
+  const days = schedule.days.filter((d) => d.week === week);
+  if (!days.length) return null;
+  return {
+    week,
+    weeks: schedule.days.reduce((m, d) => Math.max(m, d.week), 0),
+    done: days.filter((d) => d.status === 'done').length,
+    total: days.length,
+    days: days.map(({ date, status }) => ({ date, status })),
+  };
+}
+
+/** Następny krok planu po zapisanym treningu — ostatnie zdanie podsumowania. */
+export type NextStep =
+  | { kind: 'end' }
+  | { kind: 'open'; workout: string }
+  | { kind: 'today'; workout: string }
+  | { kind: 'later'; workout: string; date: string; inDays: number };
+
+/**
+ * Co dalej: najpierw termin do zrobienia teraz (dzisiejszy albo zaległy do nadrobienia), potem
+ * najbliższy przyszły; bez żadnego — plan się skończył. Ta sama kolejność co „Dziś według planu”.
+ */
+export function nextStep(stats: PlanStats, today: string): NextStep {
+  const step = stats.due ?? stats.next;
+  if (!step) return { kind: 'end' };
+  if (step.status === 'open') return { kind: 'open', workout: step.workout };
+  const inDays = daysBetween(today, step.date);
+  if (inDays <= 0) return { kind: 'today', workout: step.workout };
+  return { kind: 'later', workout: step.workout, date: step.date, inDays };
+}
+
+/**
+ * Ten trening zamknął plan: przed nim był jeszcze krok, po nim już żadnego. Dodatkowy trening po
+ * skończonym planie tego nie robi — podsumowanie nie powie wtedy „to był ostatni termin”.
+ */
+export const closedPlan = (before: PlanStats, after: PlanStats): boolean =>
+  !!(before.due ?? before.next) && !(after.due ?? after.next);
+
 export function planStats(
   schedule: Schedule,
   today: string = dayKey(Date.now()),

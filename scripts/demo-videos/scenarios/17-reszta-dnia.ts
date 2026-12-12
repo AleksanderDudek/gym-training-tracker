@@ -66,8 +66,11 @@ export const scenario: Scenario = {
     await s.pause(3200);
 
     s.beat('second');
-    await s.reveal(now.getByRole('region', { name: 'Wariant 2' }), { block: 'start', ms: 900 });
-    await s.pause(3400);
+    // Kolejne warianty są zwinięte do swojej sumy — rozwinięcie jednym stuknięciem w nagłówek.
+    const second = now.getByRole('region', { name: 'Wariant 2' });
+    await s.reveal(second, { block: 'start', ms: 900 });
+    await s.tap(second.locator('summary'), 'Wariant 2', { after: 900 });
+    await s.pause(2500);
 
     s.beat('eat');
     await s.reveal(now.getByRole('region', { name: 'Wariant 1' }), { block: 'start', ms: 900 });

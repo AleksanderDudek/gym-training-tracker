@@ -92,7 +92,12 @@ export default function TodayFoodCard() {
             {notice} <span aria-hidden="true">→</span>
           </a>
         )}
-        <a className="btn sm" href={ADD_HREF}>
+        {/*
+          Obrysowany, nie pełny: na ekranie Dziś pełny jest jeden przycisk — start treningu.
+          Dwa równie mocne przyciski znoszą się nawzajem (efekt izolacji). W dzienniku „Dodaj
+          zjedzone” zostaje pełny: tam to główna akcja.
+        */}
+        <a className="btn ghost sm" href={ADD_HREF}>
           {DT.addEaten}
         </a>
       </div>

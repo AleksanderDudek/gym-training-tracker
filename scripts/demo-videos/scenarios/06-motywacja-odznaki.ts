@@ -32,13 +32,14 @@ export const scenario: Scenario = {
     s.beat('shelf');
     await s.tap(tab(page, 'Osiągnięcia'), 'Osiągnięcia', { after: 3600 });
 
-    s.beat('numbers');
-    await s.reveal(page.getByRole('heading', { name: 'W liczbach' }), { block: 'start' });
-    await s.pause(3700);
-
+    // „Najbliżej zdobycia” stoi zaraz pod półką, liczby niżej — kolejność ujęć idzie za ekranem.
     s.beat('next');
     await s.reveal(page.getByRole('heading', { name: 'Najbliżej zdobycia' }), { block: 'start' });
     await s.pause(3200);
+
+    s.beat('numbers');
+    await s.reveal(page.getByRole('heading', { name: 'W liczbach' }), { block: 'start' });
+    await s.pause(3700);
 
     s.beat('family');
     await s.tap(page.getByRole('button', { name: /^Szczyty / }), 'Szczyty', { after: 1800 });

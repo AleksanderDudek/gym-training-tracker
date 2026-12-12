@@ -306,7 +306,8 @@ export function SilhouetteCard({
             })}
           </div>
         </fieldset>
-        <button className="btn sm" type="submit">
+        {/* Obrysowany: na Profilu pełny jest tylko zapis wagi — jedna główna akcja na ekran. */}
+        <button className="btn ghost sm" type="submit">
           {T.save}
         </button>
       </form>
@@ -487,7 +488,7 @@ export function SilhouettePhotos({ onToast }: { onToast: (m: string) => void }) 
       <div className="sil-add">
         <button
           type="button"
-          className="btn sm"
+          className="btn ghost sm"
           disabled={busy}
           onClick={() => {
             markCamera();

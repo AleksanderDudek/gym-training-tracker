@@ -380,7 +380,16 @@ p.fd-diet-verdict{margin:6px 0 8px;font-size:15px;font-weight:600}
 .fd-diet-rest{display:grid;gap:12px;margin-top:10px}
 .fd-diet-restvar{padding:8px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
 p.fd-diet-resthead{margin:0 0 2px;font-size:13.5px;color:var(--ink-soft)}
-p.fd-diet-resthead b{color:var(--ink)}
+p.fd-diet-resthead b,summary.fd-diet-resthead b{color:var(--ink)}
+/* Zwinięty wariant: nagłówek z sumą jest celem dotyku na całą szerokość, ze strzałką jak „Jak zrobić”. */
+summary.fd-diet-resthead{display:block;min-height:44px;margin:-8px -12px;padding:12px 34px 12px 12px;line-height:1.45;
+  font-size:13.5px;color:var(--ink-soft);cursor:pointer;list-style:none;position:relative}
+summary.fd-diet-resthead::-webkit-details-marker{display:none}
+summary.fd-diet-resthead::after{content:'';position:absolute;right:14px;top:50%;width:8px;height:8px;margin-top:-6px;
+  border-right:2px solid var(--steel);border-bottom:2px solid var(--steel);transform:rotate(45deg)}
+.fd-diet-restmore[open] summary.fd-diet-resthead{margin-bottom:2px}
+.fd-diet-restmore[open] summary.fd-diet-resthead::after{transform:rotate(-135deg);margin-top:-2px}
+summary.fd-diet-resthead:focus-visible{outline:2px solid var(--steel);outline-offset:-2px}
 .fd-diet-sim .fd-diet-restvar{background:var(--surface)}
 
 /* ---------------- Tydzień po tygodniu ---------------- */

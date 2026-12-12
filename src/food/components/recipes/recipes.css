@@ -87,7 +87,8 @@
 .fd-rec-shop-line svg{flex:none;margin-top:-1px;color:var(--ink-soft)}
 .fd-rec-shop-chips{margin-top:8px}
 /* Sklep internetowy: odnośnik do sklepu i dopisek słowami. */
-.fd-rec-online{display:inline-flex;align-items:center;gap:3px;color:var(--steel);text-decoration:underline}
+/* Strefa dotyku 44 px bez zmiany układu: odstęp w pionie oddany ujemnym marginesem. */
+.fd-rec-online{display:inline-flex;align-items:center;gap:3px;color:var(--steel);text-decoration:underline;padding:12px 0;margin:-12px 0}
 .fd-rec-online svg{flex:none}
 .fd-rec-online-kind{font-weight:400;color:var(--ink-soft)}
 .fd-rec-ing-note a{display:inline-flex;align-items:center;gap:2px;color:var(--steel)}
@@ -103,8 +104,6 @@
 
 /* ---------------- Składniki ---------------- */
 
-.fd-rec-sub{margin:0 0 2px;font-family:var(--display);font-weight:500;font-size:13px;letter-spacing:.08em;
-  text-transform:uppercase;color:var(--ink-soft)}
 .fd-rec-ings-note{margin:0 0 4px;font-size:12.5px;color:var(--ink-soft)}
 .fd-rec-ing-list{margin:0;padding:0;list-style:none}
 .fd-rec-ing{padding:9px 0 4px;border-top:1px solid var(--surface-2)}
@@ -171,3 +170,11 @@
 .fd-rec-ready-title span{font-weight:400;color:var(--ink-soft)}
 .fd-rec-ready-title:focus{outline:none}
 .fd-rec-ready-more{margin-top:10px}
+
+/* ---------------- Składniki pod rozwijaczem ---------------- */
+
+/* Nagłówek wymienia składniki po nazwie — najwyżej dwie linijki, reszta po rozwinięciu. */
+.fd-rec-ingsum{min-width:0;padding:8px 0;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  overflow:hidden}
+.fd-rec-ingbox .fd-rec-shop-chips{margin:0 0 10px}
+.fd-rec-ingbox .fd-rec-ings{padding-bottom:10px}

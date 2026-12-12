@@ -24,6 +24,7 @@ import { formatClock } from './Timer';
 import { BodyCard, CardioSummary, kcalText } from './Cardio';
 import { PromoCard } from './Promo';
 import { LinkCard } from './LinkEntry';
+import { Group, JumpNav } from './JumpNav';
 import { SilhouetteCard } from './Silhouette';
 import type { MeasureInput } from '../engine/measures';
 import { LastNote, LogNotesEditor } from './Notes';
@@ -90,6 +91,12 @@ const T = text({
     outOfStats: 'poza statystykami',
     kgReps: 'kg·p',
     showHistory: (n: number) => `Pokaż całą historię (${n})`,
+    groups: { body: ['Ciało', 'Ciało'], move: ['Ruch', 'Ruch'], more: ['Więcej', 'Więcej'] } as Record<
+      'body' | 'move' | 'more',
+      [string, string]
+    >,
+    jumpExercises: 'Ćwiczenia',
+    jumpHistory: 'Historia',
     sessions: (n: number): string => (n === 1 ? 'sesja' : n < 5 ? 'sesje' : 'sesji'),
     best: (n: number, unit: string) => `rekord ${n} ${unit}`,
     timeline: (n: number) => `Przebieg: ${n} ${plural(n, ['część', 'części', 'części'])}`,
@@ -179,6 +186,9 @@ const T = text({
     outOfStats: 'not in stats',
     kgReps: 'kg·reps',
     showHistory: (n: number) => `Show full history (${n})`,
+    groups: { body: ['Body', 'Body'], move: ['Movement', 'Movement'], more: ['More', 'More'] },
+    jumpExercises: 'Exercises',
+    jumpHistory: 'History',
     sessions: (n: number) => pluralEn(n, 'session', 'sessions'),
     best: (n: number, unit: string) => `best ${n} ${unit}`,
     timeline: (n: number) => `Timeline: ${n} ${pluralEn(n, 'part', 'parts')}`,
@@ -341,9 +351,10 @@ export function ProfileView({
     [weeks ? T.weeks(weeks) : '—', T.tenure],
   ];
 
-  const shownExercises = allExercises ? done : done.slice(0, 12);
+  // Krótko na start (prawo Millera): osiem ćwiczeń i pięć ostatnich treningów, reszta jednym stuknięciem.
+  const shownExercises = allExercises ? done : done.slice(0, 8);
   const history = [...state.log].sort((a, b) => b.date.localeCompare(a.date));
-  const shownHistory = allHistory ? history : history.slice(0, 20);
+  const shownHistory = allHistory ? history : history.slice(0, 5);
 
   return (
     <>
@@ -369,118 +380,142 @@ export function ProfileView({
         )}
       </div>
 
-      <BodyCard
-        state={state}
-        onWeight={onWeight}
-        onHeight={onHeight}
-        onDeleteWeight={onDeleteWeight}
-        onToast={onToast}
+      {/*
+        Dwanaście kart jedna pod drugą to ściana. Pięć nazwanych grup i skróty do nich na górze:
+        ciało, ruch, ćwiczenia, historia — i na końcu to, co nie jest liczbą (współpraca, polecenie).
+      */}
+      <JumpNav
+        items={[
+          { id: 'prof-body', label: T.groups.body[1] },
+          { id: 'prof-move', label: T.groups.move[1] },
+          { id: 'prof-exercises', label: T.jumpExercises },
+          { id: 'prof-history', label: T.jumpHistory },
+          { id: 'prof-more', label: T.groups.more[1] },
+        ]}
       />
-      <SilhouetteCard state={state} onMeasures={onMeasures} onDeleteMeasures={onDeleteMeasures} onToast={onToast} />
-      <LoadGauge state={state} />
-      {/* W trakcie planu karta stoi w zakładce Plan — tu tylko, gdy plan nie trwa. */}
-      {!snapshot(state) && <MuscleWeekCard state={state} />}
-      <SnackSummary state={state} />
-      <CardioSummary state={state} />
-      {/* Bez Sztabu w buildzie karta nie rysuje się wcale. */}
-      <LinkCard />
-      <PromoCard />
 
-      <div className="sect-label">{T.yourExercises}</div>
-      {!done.length ? (
-        <EmptyState title={T.emptyTitle} text={T.emptyText} />
-      ) : (
-        <>
-          <p className="ach-note">{T.listNote}</p>
-          {shownExercises.map((s) => (
-            <ExerciseRowLink key={s.id} state={state} sum={s} />
-          ))}
-          {done.length > shownExercises.length && (
-            <div className="wrap">
-              <button
-                className="btn ghost sm"
-                style={{ marginTop: 10 }}
-                onClick={() => setAllExercises(true)}
-              >
-                {T.showAll(done.length)}
-              </button>
-            </div>
-          )}
-        </>
-      )}
-
-      <div className="sect-label">{T.history}</div>
-      {!history.length ? (
-        <EmptyState
-          title={T.historyEmpty}
-          text={T.historyEmptyText}
-          cast={{ who: 'gosia', mood: 'longing' }}
+      <Group id="prof-body" title={T.groups.body[0]}>
+        <BodyCard
+          state={state}
+          onWeight={onWeight}
+          onHeight={onHeight}
+          onDeleteWeight={onDeleteWeight}
+          onToast={onToast}
         />
-      ) : (
-        <>
-          {shownHistory.map((e, idx) => {
-            const burn = workoutBurn(state, e);
-            const name = BUILTIN.find((w) => w.id === e.wid)?.name ?? e.workout;
-            const noted = e.items.filter((i) => i.note);
-            return (
-              <div className="h-item" key={`${e.date}-${idx}`}>
-                <div className="h-date">{dm(e.date)}</div>
-                <div>
+        <SilhouetteCard state={state} onMeasures={onMeasures} onDeleteMeasures={onDeleteMeasures} onToast={onToast} />
+      </Group>
+
+      <Group id="prof-move" title={T.groups.move[0]}>
+        <LoadGauge state={state} />
+        {/* W trakcie planu karta stoi w zakładce Plan — tu tylko, gdy plan nie trwa. */}
+        {!snapshot(state) && <MuscleWeekCard state={state} />}
+        <SnackSummary state={state} />
+        <CardioSummary state={state} />
+      </Group>
+
+      <Group id="prof-exercises" title={T.yourExercises}>
+        {!done.length ? (
+          <EmptyState title={T.emptyTitle} text={T.emptyText} />
+        ) : (
+          <>
+            <p className="ach-note">{T.listNote}</p>
+            {shownExercises.map((s) => (
+              <ExerciseRowLink key={s.id} state={state} sum={s} />
+            ))}
+            {done.length > shownExercises.length && (
+              <div className="wrap">
+                <button
+                  className="btn ghost sm"
+                  style={{ marginTop: 10 }}
+                  onClick={() => setAllExercises(true)}
+                >
+                  {T.showAll(done.length)}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </Group>
+
+      <Group id="prof-history" title={T.history}>
+        {!history.length ? (
+          <EmptyState
+            title={T.historyEmpty}
+            text={T.historyEmptyText}
+            cast={{ who: 'gosia', mood: 'longing' }}
+          />
+        ) : (
+          <>
+            {shownHistory.map((e, idx) => {
+              const burn = workoutBurn(state, e);
+              const name = BUILTIN.find((w) => w.id === e.wid)?.name ?? e.workout;
+              const noted = e.items.filter((i) => i.note);
+              return (
+                <div className="h-item" key={`${e.date}-${idx}`}>
+                  <div className="h-date">{dm(e.date)}</div>
                   <div>
-                    {/* Gotowy trening — nazwą z biblioteki w języku wizyty; własny — tak, jak go nazwano. */}
-                    <b>{name}</b>
-                    {/* Czas stoi zawsze, gdy był zegar; spoza 3 min – 4 h tylko nie wchodzi do statystyk i odznak. */}
-                    {e.time && (
-                      <span className="h-time">
-                        {' '}
-                        · {durationText(e.time.secs)}
-                        {!timed(e.time) && <span className="h-out"> ({T.outOfStats})</span>}
-                      </span>
+                    <div>
+                      {/* Gotowy trening — nazwą z biblioteki w języku wizyty; własny — tak, jak go nazwano. */}
+                      <b>{name}</b>
+                      {/* Czas stoi zawsze, gdy był zegar; spoza 3 min – 4 h tylko nie wchodzi do statystyk i odznak. */}
+                      {e.time && (
+                        <span className="h-time">
+                          {' '}
+                          · {durationText(e.time.secs)}
+                          {!timed(e.time) && <span className="h-out"> ({T.outOfStats})</span>}
+                        </span>
+                      )}
+                    </div>
+                    <div className="h-detail">
+                      {e.items
+                        .map((i) => `${EX[i.id]?.name ?? i.id} ${i.sets.map((s) => s.reps).join('/')}`)
+                        .join(' · ')}
+                    </div>
+                    {e.time && e.time.parts.length > 0 && <TimeLine time={e.time} />}
+                    {(e.note || noted.length > 0) && (
+                      <div className="h-notes">
+                        {e.note && <p className="h-note">{e.note}</p>}
+                        {noted.map((i) => (
+                          <p className="h-note" key={i.id}>
+                            <b>{EX[i.id]?.name ?? i.id}:</b> {i.note}
+                          </p>
+                        ))}
+                      </div>
                     )}
                   </div>
-                  <div className="h-detail">
-                    {e.items
-                      .map((i) => `${EX[i.id]?.name ?? i.id} ${i.sets.map((s) => s.reps).join('/')}`)
-                      .join(' · ')}
+                  <div className="streak">
+                    {num(sessionTonnage(e))} {T.kgReps}
+                    {burn && <span className="kcal-line">{kcalText(burn.active)}</span>}
                   </div>
-                  {e.time && e.time.parts.length > 0 && <TimeLine time={e.time} />}
-                  {(e.note || noted.length > 0) && (
-                    <div className="h-notes">
-                      {e.note && <p className="h-note">{e.note}</p>}
-                      {noted.map((i) => (
-                        <p className="h-note" key={i.id}>
-                          <b>{EX[i.id]?.name ?? i.id}:</b> {i.note}
-                        </p>
-                      ))}
+                  {/* Na całą szerokość wiersza: pola notatek w środkowej kolumnie byłyby na 320 px za wąskie. */}
+                  {onNotes && (
+                    <div className="h-note-row">
+                      <LogNotesEditor key={e.date} entry={e} name={name} onSave={(n) => onNotes(e.date, n)} />
                     </div>
                   )}
                 </div>
-                <div className="streak">
-                  {num(sessionTonnage(e))} {T.kgReps}
-                  {burn && <span className="kcal-line">{kcalText(burn.active)}</span>}
-                </div>
-                {/* Na całą szerokość wiersza: pola notatek w środkowej kolumnie byłyby na 320 px za wąskie. */}
-                {onNotes && (
-                  <div className="h-note-row">
-                    <LogNotesEditor key={e.date} entry={e} name={name} onSave={(n) => onNotes(e.date, n)} />
-                  </div>
-                )}
+              );
+            })}
+            {history.length > shownHistory.length && (
+              <div className="wrap">
+                <button
+                  className="btn ghost sm"
+                  style={{ marginTop: 10 }}
+                  onClick={() => setAllHistory(true)}
+                >
+                  {T.showHistory(history.length)}
+                </button>
               </div>
-            );
-          })}
-          {history.length > shownHistory.length && (
-            <div className="wrap">
-              <button
-                className="btn ghost sm"
-                style={{ marginTop: 10 }}
-                onClick={() => setAllHistory(true)}
-              >
-                {T.showHistory(history.length)}
-              </button>
-            </div>
-          )}
-        </>
-      )}
+            )}
+          </>
+        )}
+      </Group>
+
+      <Group id="prof-more" title={T.groups.more[0]}>
+        {/* Bez Sztabu w buildzie karta nie rysuje się wcale. */}
+        <LinkCard />
+        <PromoCard />
+      </Group>
 
       <div className="wrap">
         <SupportLine seed={m.workouts + 1} />

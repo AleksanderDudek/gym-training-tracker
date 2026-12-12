@@ -48,9 +48,10 @@ miejsc, gdzie te zasady się rozjechały.
    ekranie Dziś staje się obrysowany — pełny zostaje „Zacznij: …” (albo „Wybierz dowolny trening”
    w dzień bez terminu). Zapis wagi zostaje pełny, ale jest wyłączony, dopóki nie ma liczby
    (zmiana 1), więc nie konkuruje.
-3. **Skróty przekąsek i cardio w dwóch kolumnach** (Hick/Miller — te same opcje w zwartej siatce,
-   bliskość). „Inne ćwiczenie” na całą szerokość pod spodem. Ekran Dziś krótszy o ~300 px, każdy kafel
-   nadal ≥ 56 px wysokości.
+3. **Skróty przekąsek i cardio w siatce** (Hick/Miller — te same opcje w zwartej siatce,
+   bliskość). Kolumny `auto-fill` od 158 px: dwie na telefonie od 360 px, jedna na najwęższych, gdzie
+   długa nazwa zawinęłaby się w cztery linijki (dawny powód pełnej szerokości). „Inne ćwiczenie” na
+   całą szerokość pod spodem. Każdy kafel nadal ≥ 52 px wysokości.
 4. **Wiersz statystyk słowami** (rozpoznawanie zamiast przypominania, Jakob — polskie liczby).
    „4,0 treningu na tydzień · obciążenie 1,10 — w normie” zamiast „4.0 sesji na tydzień · obciążenie
    1.10”. Słowa z tych samych progów co wskaźnik w Profilu (< 0,8 niskie, > 1,5 wysokie). Liczba
@@ -58,10 +59,11 @@ miejsc, gdzie te zasady się rozjechały.
 5. **Postęp tygodnia na karcie planu** (Zeigarnik). Na ekranie Dziś pod nazwą treningu: „Tydzień 7
    z 9 · 2 z 4 treningów” i kropki terminów tego tygodnia (zrobione pełne, dzisiejszy zaznaczony).
    Niedokończony tydzień widać od razu, bez wchodzenia w Plan. Czysta funkcja `weekProgress`
-   w `engine/schedule.ts` z testem.
+   w `engine/schedule.ts` z testem. Zdanie w tym samym brzmieniu co nagłówek Planu („zrobione 26 z 36”).
 6. **„Co dalej” na końcu podsumowania treningu** (szczyt i koniec, Zeigarnik). Po zapisie treningu
-   okno kończy się zdaniem o następnym terminie z planu („Następny trening: jutro — Nogi: przysiad
-   i zawias”), a gdy plan się kończy — że to był ostatni. Bez planu nic się nie zmienia.
+   okno kończy się zdaniem o następnym terminie z planu (Następny trening: jutro, „Nogi — przysiad
+   i zawias”), o terminie do nadrobienia albo o końcu planu. Bez planu nic się nie zmienia. Logika
+   w czystej funkcji `nextStep(stats, today)` (`engine/schedule.ts`) z testem; tekst w `App.tsx`.
 7. **Osiągnięcia: „Najbliżej zdobycia” zaraz pod półką** (Zeigarnik, pozycja w szeregu). Najpierw
    nagroda (półka), od razu potem następny krok; liczby i udostępnianie niżej.
 8. **Ustawienia w pięciu grupach ze skrótami** (Miller, wspólny obszar, pozycja w szeregu).
@@ -110,7 +112,13 @@ miejsc, gdzie te zasady się rozjechały.
 | 9 | **„Co dalej” liczone z `snapshot(next)` już po zapisie.** | To ta sama logika, która mówi „Następny termin” w dzień odpoczynku — jedna definicja następnego treningu. |
 | 10 | **Wiersz statystyk: „treningu na tydzień” zamiast „sesji”.** | W całej aplikacji to „trening”; „sesja” była jedynym takim miejscem na ekranie Dziś. |
 | 11 | **Historia w Profilu: 5 zamiast 20.** | Pięć mieści się w pamięci roboczej (Miller) i daje porównanie z ostatnim tygodniem; reszta jest jednym stuknięciem dalej. |
-| 12 | **Kafle skrótów w dwóch kolumnach także na stronie Kroki i cardio.** | Ta sama siatka (`.snack-exs`) — jedna reguła, jeden wygląd (podobieństwo). |
+| 12 | **Kafle skrótów w siatce także na stronie Kroki i cardio.** | Ta sama siatka (`.snack-exs`) — jedna reguła, jeden wygląd (podobieństwo). |
+| 13 | **Nazwa treningu w zdaniu „co dalej” w cudzysłowie.** | Nazwy mają własny myślnik („Nogi — przysiad i zawias”); „jutro — Nogi — przysiad” czytało się jak dwa zdania (sprawdzone w przeglądarce). |
+| 14 | **Wiersz statystyk zostaje z liczbą obciążenia, dochodzi słowo.** | Liczba jest dla tych, którzy znają wskaźnik (Profil ma skalę); słowo — dla reszty. |
+| 15 | **Warianty „Reszty dnia” zwinięte w `<details>` wewnątrz `section` z nazwą.** | Obszar „Wariant 2” zostaje dla czytnika ekranu i dla scenariuszy filmów demo (16, 17 — dostały stuknięcie w nagłówek). |
+| 16 | **Skróty „Przejdź do” w równej siatce (`auto-fill` od 98 px).** | Pięć pigułek w zawijanym rzędzie zostawiało jedną samą w drugim rzędzie; siatka daje 3 + 2. |
+| 17 | **Scenariusze filmów idą za nowym ekranem.** | 06: ujęcie „Najbliżej zdobycia” przed „W liczbach” (tak stoją teraz na ekranie). 10: przed „Zamień: Krewetki” stuknięcie w rozwijacz „Składniki: …” karty (sprawdzone w przeglądarce). |
+| 18 | **„To był ostatni termin planu” tylko po treningu, który plan zamknął (`closedPlan`).** | Z przeglądu kodu: trening poza planem po jego końcu dostałby to samo zdanie. Teraz wtedy podsumowanie nic o planie nie mówi. Kropki tygodnia przy zaległym treningu z poprzedniego tygodnia pokazują bieżący tydzień — zostawione, bo zdanie obok podaje liczby, a kropki są ozdobą (`aria-hidden`). |
 
 ## Poza zakresem
 
@@ -118,6 +126,16 @@ miejsc, gdzie te zasady się rozjechały.
 - Treść tekstów (copywriting) poza miejscami wyżej.
 - Strona „W pobliżu” i „Produkty” — pomiar nie wykazał problemów (karty produktów mają strefę dotyku
   na całą kartę).
+
+## Wynik (pomiar tym samym skryptem, 390 px, osoba demo)
+
+| Ekran | Wysokość przed → po | Pełne przyciski przed → po |
+|---|---|---|
+| Dziś | 2 575 → 2 398 px | 4 → 3 (start, wyłączony „Zapisz” wagi, kawa) |
+| Jedzenie | 4 138 → 3 395 px | 3 → 3 |
+| Przepisy | 263 376 → 132 907 px | 0 → 0 |
+| Profil | 10 112 → 5 908 px | 6 → 2 („Zapisz wagę”, kawa) |
+| Ustawienia | 5 482 → 5 166 px | 6 → 1 (kawa) |
 
 ## Testy
 
@@ -127,3 +145,6 @@ miejsc, gdzie te zasady się rozjechały.
 - `npm run typecheck`, `npx vitest run`, `npm run lint`, `node scripts/i18n-scan.mjs` (0),
   `src/food/css.test.ts` i `styles.contrast.test.ts`.
 - Zrzuty po zmianie tym samym skryptem (390 px) i ponowny pomiar wysokości / pełnych przycisków.
+- Wynik pełnego `npx vitest run`: 4 778 z 4 783 zielone; 5 czerwonych to przekroczenia czasu przy
+  obciążeniu maszyny (load ~21 od równoległych przeglądarek). Te trzy pliki osobno: 37/37 zielonych.
+  Cztery najcięższe testy strony Przepisy dostały limit 15 s (jak w `NearbyPage.test.tsx`).

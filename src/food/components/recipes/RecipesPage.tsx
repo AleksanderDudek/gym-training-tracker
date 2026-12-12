@@ -31,11 +31,16 @@ const T = text({
     withStaples: (trips: string) => `${trips} + podstawy z dowolnego sklepu`,
     byTime: 'Według czasu',
     byShop: 'Według sklepów',
-    lead: (min: number): ReactNode => (
+    lead: (
       <>
         Zasada: w każdej porcji jest <strong>więcej białka niż węglowodanów i więcej białka niż tłuszczu</strong>.
-        Liczę ją z prawdziwych produktów ze sklepu, który widzisz na karcie. Na początku gotowce: kupujesz i jesz bez
-        gotowania i bez naczyń, a ich zasada to <strong>co najmniej {min} g białka w zestawie</strong>. Dalej szybkie
+      </>
+    ) as ReactNode,
+    leadHow: 'Jak dobieram przepisy',
+    leadMore: (min: number): ReactNode => (
+      <>
+        Zasadę liczę z prawdziwych produktów ze sklepu, który widzisz na karcie. Na początku gotowce: kupujesz i jesz
+        bez gotowania i bez naczyń, a ich zasada to <strong>co najmniej {min} g białka w zestawie</strong>. Dalej szybkie
         (do 7 minut, z błyskawicą), potem dania na chwilę dłużej i obiady do zrobienia w domu, często na kilka porcji.
       </>
     ),
@@ -71,13 +76,18 @@ const T = text({
     withStaples: (trips: string) => `${trips} + basics from any shop`,
     byTime: 'By time',
     byShop: 'By shop',
-    lead: (min: number): ReactNode => (
+    lead: (
       <>
-        The rule: every serving has <strong>more protein than carbs and more protein than fat</strong>. I check it
-        with real products from the shop you see on the card. First come grab-and-go sets: you buy them and eat with no
-        cooking and no dishes, and their rule is <strong>at least {min} g of protein per set</strong>. Then the quick
-        ones (up to 7 minutes, with a lightning bolt), then dishes that take a little longer and lunches to make at
-        home, often for several servings.
+        The rule: every serving has <strong>more protein than carbs and more protein than fat</strong>.
+      </>
+    ),
+    leadHow: 'How I pick the recipes',
+    leadMore: (min: number): ReactNode => (
+      <>
+        I check the rule with real products from the shop you see on the card. First come grab-and-go sets: you buy
+        them and eat with no cooking and no dishes, and their rule is <strong>at least {min} g of protein per set</strong>.
+        Then the quick ones (up to 7 minutes, with a lightning bolt), then dishes that take a little longer and lunches
+        to make at home, often for several servings.
       </>
     ),
     leadOnline: (shop: string) => ` Below are recipes with an order from ${shop} — on its own or together with one shop.`,
@@ -221,10 +231,21 @@ function Recipes({ dataset, products }: { dataset: Dataset; products: IndexedPro
   return (
     <>
       <div className="wrap">
+        {/*
+          Zasada widoczna, wyjaśnienie pod rozwijaczem: osiem linijek wstępu odsuwało przepisy poza
+          pierwszy ekran. Zdanie o wybranym sklepie zostaje na wierzchu — mówi, co jest na liście.
+        */}
         <p className="lead">
-          {T.lead(GOTOWIEC_MIN_PROTEIN)}
-          {store ? (isOnlineShop(store) ? T.leadOnline(storeName(store)) : T.leadStore(storeName(store))) : T.leadAll}
+          {T.lead}
+          {store && (isOnlineShop(store) ? T.leadOnline(storeName(store)) : T.leadStore(storeName(store)))}
         </p>
+        <details className="why">
+          <summary>{T.leadHow}</summary>
+          <div>
+            {T.leadMore(GOTOWIEC_MIN_PROTEIN)}
+            {!store && T.leadAll}
+          </div>
+        </details>
       </div>
 
       <div className="grp fd-rec-filters">

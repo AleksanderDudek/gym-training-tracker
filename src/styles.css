@@ -239,6 +239,23 @@
   .sect-label{font-family:var(--display);font-size:15px;color:var(--ink-soft);
     padding:15px 14px 6px;background:var(--surface);border-bottom:1px solid var(--line)}
 
+  /*
+   * Grupy długich stron (JumpNav.tsx). Podpis stoi na tle strony, nie na karcie: pas tła między
+   * grupami to granica wspólnego obszaru, a karty w grupie stykają się jak dotąd.
+   */
+  .group-head{margin:0;padding:24px 14px 8px;font-family:var(--display);font-size:13px;font-weight:600;
+    letter-spacing:.12em;text-transform:uppercase;color:var(--ink-soft);border-bottom:1px solid var(--line)}
+  .group-head:focus{outline:none}
+  .group-head:focus-visible{outline:2px solid var(--steel);outline-offset:-2px}
+  .jumpnav{padding:12px 14px 14px}
+  .jumpnav-label{display:block;font-size:12px;color:var(--ink-soft);margin-bottom:6px}
+  /* Równe kolumny zamiast zawijanego rzędu: przy pięciu skrótach na 360–390 px wychodzą dwa równe rzędy, a nie jeden sierota. */
+  .jumpnav-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:6px}
+  .jumpnav-row button{font:inherit;font-size:13.5px;font-weight:600;padding:9px 12px;min-height:44px;
+    background:var(--surface);border:1px solid var(--edge);border-radius:999px;color:var(--steel);cursor:pointer;
+    -webkit-tap-highlight-color:transparent}
+  .jumpnav-row button:active{background:var(--line)}
+
   .ex{border-bottom:1px solid var(--line)}
   .ex-head{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:12px;
     padding:13px 14px 13px 0;min-height:60px;width:100%;background:none;border:0;text-align:left;
@@ -316,6 +333,11 @@
   .btn.wide{width:100%}
   /* Nawet „mały” przycisk zostaje klikalny jedną ręką w biegu. */
   .btn.sm{padding:10px 14px;font-size:14px;min-height:44px}
+  /*
+   * Wyłączony przycisk musi wyglądać na wyłączony: pełny „Zapisz” bez liczby w polu obiecywał
+   * akcję, której nie było. Jedna reguła dla całej aplikacji zamiast łat w pojedynczych kartach.
+   */
+  .btn:disabled{opacity:.45;cursor:default;transform:none}
   .btnrow{display:flex;gap:9px;flex-wrap:wrap;flex:none}
   .actions{margin:18px 0 8px;display:grid;gap:9px}
 
@@ -680,6 +702,14 @@
   .today-tag.light{color:var(--ink-soft)}
   .today-name{font-family:var(--display);font-weight:600;font-size:22px;line-height:1.1;
     margin:3px 0 7px}
+  /* Tydzień planu pod nazwą treningu (SessionHome `WeekDots`). */
+  .grp p.weekdots{display:flex;align-items:center;gap:9px;margin:0 0 8px;font-size:13px;color:var(--ink)}
+  .weekdots-dots{display:inline-flex;gap:5px;flex:none}
+  .weekdots-dots i{width:11px;height:11px;border-radius:50%;border:1.5px solid var(--edge);box-sizing:border-box}
+  .weekdots-dots i.wd-done{background:var(--ok);border-color:var(--ok)}
+  .weekdots-dots i.wd-today{border:2.5px solid var(--steel)}
+  .weekdots-dots i.wd-open{border-color:var(--warn)}
+  .weekdots-dots i.wd-missed{background:var(--line);border-color:var(--line)}
 
   .gsel{border-top:1px solid var(--surface-2)}
   .gsel summary{cursor:pointer;padding:13px 0;min-height:48px;font-size:14.5px;font-weight:600;
@@ -957,11 +987,15 @@
   div.fld > span:first-child{display:block;font-size:11px;color:var(--ink-soft);margin-bottom:2px}
 
   /*
-   * Skróty do ćwiczeń: pełna szerokość, bo nazwy bywają długie („Pompki w staniu na rękach”),
-   * a licznik dnia stoi pod nazwą dopiero wtedy, gdy jest co liczyć.
+   * Skróty do ćwiczeń i cardio: kafle w siatce, ile kolumn wejdzie przy co najmniej 158 px —
+   * dwie na telefonie od 360 px, jedna na najwęższych, gdzie długa nazwa („Pompki w staniu na
+   * rękach”) zawinęłaby się w cztery linijki. Dziewięć skrótów na ekranie Dziś czyta się wtedy
+   * jak dwie małe tabliczki, a nie dziewięć wierszy do przewinięcia. „Inne ćwiczenie” idzie na
+   * całą szerokość pod nimi: to wyjście do pełnej listy, nie kolejny skrót.
    */
-  .snack-exs{display:grid;gap:7px;margin:12px 0 4px}
-  .snack-ex{display:grid;grid-template-columns:1fr auto;grid-template-areas:"name go" "now go";
+  .snack-exs{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:7px;margin:12px 0 4px}
+  .snack-exs .snack-ex.other{grid-column:1/-1}
+  .snack-ex{display:grid;grid-template-columns:1fr auto;grid-template-areas:"name go" "now go";align-content:center;
     align-items:center;column-gap:10px;width:100%;min-height:52px;padding:9px 12px;
     font:inherit;text-align:left;color:var(--ink);background:var(--surface-2);
     border:1px solid var(--edge);border-radius:var(--r);cursor:pointer;
@@ -1271,7 +1305,10 @@
   .boost:last-of-type{border-bottom:0}
   .boost b{display:block;margin-bottom:2px}
   .boost .btn{margin-top:6px}
-  details.adjust summary{cursor:pointer;list-style:none}
+  /* Cały wiersz jest celem dotyku: sam nagłówek miał 25 px wysokości. */
+  details.adjust summary{cursor:pointer;list-style:none;min-height:48px;display:flex;align-items:center;gap:6px}
+  details.adjust summary::-webkit-details-marker{display:none}
+  details.adjust summary h2{margin:0}
   details.adjust summary h2{display:inline}
   details.adjust summary::after{content:' ▾';color:var(--ink-soft)}
   details.adjust[open] summary::after{content:' ▴'}
@@ -1405,6 +1442,8 @@
   .lvlup .lvlup-title{font-family:var(--display);font-size:18px;color:var(--ink)}
   .lvlup .joke{color:var(--c-orange-ink);font-style:italic}
   .xpline{margin:12px 0 0;font-family:var(--display);font-size:14.5px;color:var(--c-blue-ink)}
+  /* Ostatnie zdanie podsumowania treningu: co dalej w planie. */
+  .next-step{margin:14px 0 0;font-weight:600;font-size:14.5px;color:var(--ink)}
 
   /* Odznaki ćwiczeń w zakładce osiągnięć: ruch po ruchu, każdy zwijany osobno. */
   .exbadges{padding:0 14px;background:var(--surface)}

@@ -107,7 +107,7 @@ export function ReportExportCard({ state, onToast }: { state: AppState; onToast:
         onChange={setRange}
       />
       <div className="btnrow" style={{ marginTop: 10 }}>
-        <button className="btn" disabled={busy} onClick={() => void run()}>
+        <button className="btn ghost" disabled={busy} onClick={() => void run()}>
           {busy ? T.busy : T.download}
         </button>
       </div>
