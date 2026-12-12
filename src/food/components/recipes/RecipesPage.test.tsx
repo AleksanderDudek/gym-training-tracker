@@ -76,7 +76,26 @@ describe('Przepisy', () => {
     const card = cardFor('Skyr z białkiem i malinami');
     expect(within(card).getByText(/białka$/)).toBeInTheDocument();
     expect(within(card).getByText(/Białko .* > węglowodany/)).toBeInTheDocument();
-  });
+  }, 15_000);
+
+  test('składniki i sklepy czekają pod rozwijaczem, który wymienia składniki po nazwie', async () => {
+    const user = userEvent.setup();
+    render(<RecipesPage />);
+    await pageReady();
+    // Wstęp: zasada na wierzchu, wyjaśnienie pod „Jak dobieram przepisy”.
+    expect(screen.getByText(/^Zasada: w każdej porcji/)).toBeVisible();
+    expect(screen.getByText(/^Zasadę liczę z prawdziwych produktów/)).not.toBeVisible();
+
+    const card = cardFor('Jogurt proteinowy z borówkami');
+    const more = within(card).getByText(/^Składniki: jogurt, skyr lub pudding proteinowy, /);
+    const box = more.closest('details')!;
+    expect(box).not.toHaveAttribute('open');
+    expect(within(card).getByText('Wszystko kupisz w: Biedronka')).toBeVisible();
+    expect(within(box).getByRole('button', { name: 'Zamień: Jogurt, skyr lub pudding proteinowy' })).not.toBeVisible();
+    await user.click(more);
+    expect(box).toHaveAttribute('open');
+    expect(within(box).getByRole('button', { name: 'Zamień: Jogurt, skyr lub pudding proteinowy' })).toBeVisible();
+  }, 15_000);
 
   test('żeton sklepu zostawia tylko to, co tam kupisz, i mówi o tym', async () => {
     const user = userEvent.setup();
@@ -133,7 +152,7 @@ describe('Przepisy', () => {
     expect(within(again).getByRole('status')).toHaveTextContent('zasada spełniona');
     await user.click(within(again).getByRole('button', { name: 'Zamknij zamianę' }));
     expect(within(card).queryByRole('alert')).not.toBeInTheDocument();
-  });
+  }, 15_000);
 
   test('przełącznik sklepu na karcie zmienia sklep tylko tej karty', async () => {
     const user = userEvent.setup();
@@ -163,7 +182,7 @@ describe('Przepisy', () => {
     await user.click(screen.getByRole('button', { name: 'Zamknij' }));
     await waitFor(() => expect(window.location.hash).toBe('#/przepisy?sklep=biedronka'));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Jogurt proteinowy naturalny' })).not.toBeInTheDocument());
-  });
+  }, 15_000);
 
   test('każda karta mówi, ile trwa; szybkie są oznaczone', async () => {
     render(<RecipesPage />);

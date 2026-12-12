@@ -51,7 +51,8 @@ export function LinkCard() {
       ) : (
         <p className="tight">{T.none}</p>
       )}
-      <button className="btn sm" style={{ marginTop: 10 }} onClick={() => go(LINK_PATH)}>
+      {/* Obrysowany: wejście z Ustawień i Profilu, nie główna akcja żadnego z nich. */}
+      <button className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => go(LINK_PATH)}>
         {T.open}
       </button>
     </div>

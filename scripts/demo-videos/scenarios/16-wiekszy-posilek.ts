@@ -65,8 +65,12 @@ export const scenario: Scenario = {
     await s.pause(3600);
 
     s.beat('variants');
-    await s.reveal(result.getByRole('region', { name: 'Wariant 2' }), { block: 'end', ms: 900 });
-    await s.pause(2600);
+    // Drugi wariant jest zwinięty do swojej sumy — rozwinięcie jednym stuknięciem w nagłówek.
+    const second = result.getByRole('region', { name: 'Wariant 2' });
+    await s.reveal(second, { block: 'end', ms: 900 });
+    await s.tap(second.locator('summary'), 'Wariant 2', { after: 700 });
+    await s.reveal(second, { block: 'end', ms: 600 });
+    await s.pause(2000);
 
     s.beat('plan');
     await s.tap(sheet.getByRole('button', { name: 'Zaplanuj' }), 'Zaplanuj', { after: 1300 });

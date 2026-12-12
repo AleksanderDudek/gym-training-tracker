@@ -361,9 +361,9 @@ i drugi, obok wyniku sesji, po każdym zamkniętym treningu.
 | --- | --- | --- |
 | Dziś | `#/sesja` | Co masz dziś do zrobienia według planu, ważenie, karta jedzenia (kalorie i białko dnia — gdy prowadzisz dietę), pasek postaci, przekąska ruchowa i rada dnia; w trakcie — bieżąca sesja. |
 | Trening | `#/plan`, `#/treningi`, `#/cwiczenia` | Trzy sekcje. **Plan**: uruchomiony plan — kalendarz terminów, punkty, stopień, dziennik; bez planu — katalog: plany z celem, własne i klasyczny. **Treningi**: 38 gotowych treningów (całe ciało, push/pull/nogi, góra/dół, partie), 32 z profilem i własne, z filtrem sprzętu i rodzaju. **Ćwiczenia**: atlas 114 ćwiczeń. |
-| Jedzenie | `#/jedzenie`, `#/przepisy`, `#/produkty`, `#/w-poblizu` | Cztery sekcje. **Dziennik**: jeden cel na dzień, w poniedziałek sprawdzenie celu, pytanie o wagę, bilans dnia z „Dodaj zjedzone”, „Ulubione” i „Większy posiłek”, zjedzone, plan posiłków albo propozycja dnia, „Co teraz?”. **Przepisy**: białkowe, z produktów jednego sklepu. **Produkty**: 29 tys. produktów z filtrami. **W pobliżu**: „Zjedz teraz” (gdzie i co zjeść pod dzisiejszy cel) oraz „Zakupy i przepisy” (sklepy na mapie i przepisy z nich). |
+| Jedzenie | `#/jedzenie`, `#/przepisy`, `#/produkty`, `#/w-poblizu` | Cztery sekcje. **Dziennik**: jeden cel na dzień, w poniedziałek sprawdzenie celu, pytanie o wagę, bilans dnia z „Dodaj zjedzone”, „Ulubione” i „Większy posiłek”, zjedzone, plan posiłków albo propozycja dnia, „Co teraz?”. **Przepisy**: białkowe, z produktów jednego sklepu; składniki, zamiany i wybór sklepu pod rozwijaczem, który wymienia składniki po nazwie. **Produkty**: 29 tys. produktów z filtrami. **W pobliżu**: „Zjedz teraz” (gdzie i co zjeść pod dzisiejszy cel) oraz „Zakupy i przepisy” (sklepy na mapie i przepisy z nich). |
 | Osiągnięcia | `#/osiagniecia` | Dorobek w liczbach, progi najbliższe zdobycia, 73 rodziny odznak — także czasu na treningu — i odznaki każdego zrobionego ćwiczenia. |
-| Profil | `#/profil` | Postać i doświadczenie, twoje liczby, waga i wzrost, obciążenie, przekąski, kroki i cardio, lista zrobionych ćwiczeń i historia treningów z kaloriami. |
+| Profil | `#/profil` | Postać i doświadczenie, twoje liczby, a pod nimi pięć grup ze skrótami „Przejdź do”: ciało (waga, wzrost, sylwetka), ruch (obciążenie, przekąski, kroki i cardio), ćwiczenia, historia treningów z kaloriami (pięć ostatnich, reszta jednym stuknięciem) i „Więcej” (współpraca, polecenie). |
 
 Podstrony mają własne adresy i strzałkę wstecz w pasku aplikacji:
 
@@ -407,17 +407,21 @@ do tej samej listy. Za pierwszym razem Trening otwiera plan, gdy jakiś trwa, a 
 
 **Dieta ma cztery widoki, ale sekcją jest tylko Dziennik.** Plan posiłków, postęp i profil diety to
 podstrony ze strzałką wstecz — inaczej pod przełącznikiem sekcji stałby drugi rząd zakładek.
-Ustawienia siedzą w pasku aplikacji, bo otwiera się je raz na miesiąc.
+Ustawienia siedzą w pasku aplikacji, bo otwiera się je raz na miesiąc. W środku pięć nazwanych grup
+— wygląd i język, trening, przypomnienia i urządzenia, twoje dane, pomoc i informacje — z rzędem
+skrótów „Przejdź do” na górze i „Usuń wszystkie dane” osobno na samym końcu. Dwadzieścia kart jedna
+pod drugą to ściana; pięć grup mieści się w pamięci roboczej, a skrót zamienia szukanie na wybór.
 
 Osiągnięcia mają własną zakładkę, bo liczą się z całej historii, a nie z kalendarza planu —
 i mają być widoczne również wtedy, gdy żaden plan nie jest uruchomiony.
 
 **Ekran Dziś odpowiada na jedno pytanie: co robię dzisiaj.** Gdy plan ma termin — pokazuje ten
-jeden trening i przycisk startu. Gdy terminu nie ma — mówi, kiedy wypada następny. Gdy sesja już
+jeden trening, postęp tygodnia („Tydzień 7 z 9 · zrobione 2 z 4” i kropka na każdy termin) i przycisk startu. Gdy terminu nie ma — mówi, kiedy wypada następny. Gdy sesja już
 trwa — pokazuje ją. Pełna lista treningów mieszka w zakładce Trening, bo ekran z dwudziestoma
 siedmioma równorzędnymi przyciskami nie podpowiada niczego. Kto prowadzi dietę, ma tu też jedną
 kartę jedzenia: jedno zdanie o dniu („Zostało ok. 650 kcal i 54 g białka”), paski białka i kalorii
-i „Dodaj zjedzone”. Kto nie prowadzi, nie widzi jej wcale, a ekran Dziś nie wczytuje ani nie
+i „Dodaj zjedzone” — obrysowany, bo pełny przycisk jest na tym ekranie jeden: start treningu. Kto nie
+prowadzi, nie widzi jej wcale, a ekran Dziś nie wczytuje ani nie
 uruchamia jej kodu. (Pobrany jest i tak:
 service worker trzyma całą aplikację w zapasie na pracę offline — ale leży tylko w pamięci podręcznej.)
 
@@ -940,7 +944,7 @@ aplikacji. Dane produktów: [Open Food Facts](https://world.openfoodfacts.org), 
   ulubione”). Ulubione to migawki jak zestawy: działają bez bazy produktów i offline; listę widać
   i czyści się w Profilu diety → Twoje dane. „Co teraz?” ma dwa widoki: **„Reszta dnia”** (gdy
   zostało ponad 100 kcal) — trzy różne zestawy posiłków na pory dnia, które zostały (obiad, kolacja,
-  przekąska…), których suma trafia w resztę („2345 z 2300 kcal, 224 g białka”); każdy kolejny
+  przekąska…; pierwszy rozwinięty, kolejne zwinięte do swojej sumy), których suma trafia w resztę („2345 z 2300 kcal, 224 g białka”); każdy kolejny
   posiłek dostaje to, co zostało po poprzednich, a gdy porcje są za małe na resztę, dochodzą pozycje
   „Dodatkowo”; „Zjedzone” przy każdym posiłku i „Inne warianty”. **„Jeden posiłek”** — lista
   najlepszych na teraz z gwiazdką przy najlepszych i powodem. Karta „Kroki” zapisuje te same kroki
@@ -1895,7 +1899,9 @@ aplikacji — „Część 2 z 6 · seria 5 z 18”.
 **Po treningu** podsumowanie mówi: „Czas: 52 min · ćwiczenia 41 min · przejścia 6 min” i które
 przejście było najdłuższe. Historia w profilu ma przy każdym treningu czas i rozwijany przebieg —
 każda część i przejście przed nią. Podgląd treningu obok szacunku pokazuje „Twój średni czas”
-z ostatnich sesji tego treningu, a karta do udostępnienia — minuty na treningu.
+z ostatnich sesji tego treningu, a karta do udostępnienia — minuty na treningu. Ostatnie zdanie
+podsumowania mówi, co dalej w planie: kiedy i jaki następny trening (Następny trening: jutro, „Nogi —
+przysiad i zawias”), termin do nadrobienia albo koniec planu — koniec okna to to, co zostaje w pamięci.
 
 Widok listy też mierzy: zegar startuje z pierwszym zapisanym ćwiczeniem (od początku sesji),
 ale części nie mają tam zaznaczonego startu, więc przejść się nie liczy. Treningi krótsze niż
@@ -2853,7 +2859,8 @@ Cały ruch znika przy `prefers-reduced-motion` — zostaje sam medal. Przyciski 
 przyklejone do dołu, a treść przewija się pod nimi, więc główna akcja nigdy nie ucieka
 pod krawędź ekranu.
 
-**„Najbliżej zdobycia”** pokazuje pięć progów z najdalej posuniętym paskiem. Przy trzystu progach
+**„Najbliżej zdobycia”** pokazuje pięć progów z najdalej posuniętym paskiem i stoi zaraz pod półką
+— najpierw nagroda, od razu potem następny krok. Przy trzystu progach
 sama lista przestaje odpowiadać na pytanie „co mogę zrobić teraz" — ta sekcja odpowiada.
 
 Wszystkie da się zdobyć przy dowolnym ciężarze — bo jedyne, na co człowiek ma realny wpływ

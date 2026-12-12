@@ -36,6 +36,7 @@ const T = text({
     ),
     shopFor: (name: string) => `Sklep dla: ${name}`,
     ingredients: 'Składniki',
+    ingredientsList: (names: string) => `Składniki: ${names}`,
     amounts: (n: number) => `Ilości na cały przepis, czyli ${n} ${plural(n, 'porcję', 'porcje', 'porcji')}.`,
     steps: 'Jak zrobić',
     quoteOpen: '„',
@@ -67,6 +68,7 @@ const T = text({
     ),
     shopFor: (name: string) => `Shop for: ${name}`,
     ingredients: 'Ingredients',
+    ingredientsList: (names: string) => `Ingredients: ${names}`,
     amounts: (n: number) => `Amounts for the whole recipe, that is ${n} ${pluralEn(n, 'serving', 'servings')}.`,
     steps: 'How to make it',
     quoteOpen: '“',
@@ -228,6 +230,18 @@ export function RecipeCard({
             <Store size={20} strokeWidth={2} aria-hidden />
             <span>{shopLine}</span>
           </p>
+        </div>
+
+        {/*
+          Składniki z produktami, zamianami i przełącznikiem sklepów pod rozwijaczem: na liście ponad
+          dwustu przepisów karta mówi, co to jest, ile ma białka i gdzie to kupić — szczegóły na
+          życzenie. Nagłówek rozwijacza wymienia same składniki, żeby nie trzeba było zgadywać.
+        */}
+        <details className="fd-rec-steps fd-rec-ingbox">
+          <summary>
+            <span className="fd-rec-ingsum">{T.ingredientsList(resolved.items.map((r) => inSentence(r.def.label)).join(', '))}</span>
+            <ChevronRight className="fd-rec-steps-caret" size={20} strokeWidth={2} aria-hidden />
+          </summary>
           {baskets.length > 1 && (
             <div className="chips fd-rec-shop-chips" role="group" aria-label={T.shopFor(recipe.name)}>
               {baskets.slice(0, MAX_BASKET_CHIPS).map((b, i) => (
@@ -237,24 +251,24 @@ export function RecipeCard({
               ))}
             </div>
           )}
-        </div>
 
-        <div className="fd-rec-ings">
-          <Sub className="fd-rec-sub">{T.ingredients}</Sub>
-          {servings > 1 && <p className="fd-rec-ings-note">{T.amounts(servings)}</p>}
-          <ul className="fd-rec-ing-list">
-            {resolved.items.map((r) => (
-              <IngredientLine
-                key={r.def.id}
-                resolved={r}
-                basket={basket}
-                dict={dict}
-                onSwap={() => setSwapId(r.def.id)}
-                onOpenProduct={onOpenProduct}
-              />
-            ))}
-          </ul>
-        </div>
+          <div className="fd-rec-ings">
+            <Sub className="sr-only">{T.ingredients}</Sub>
+            {servings > 1 && <p className="fd-rec-ings-note">{T.amounts(servings)}</p>}
+            <ul className="fd-rec-ing-list">
+              {resolved.items.map((r) => (
+                <IngredientLine
+                  key={r.def.id}
+                  resolved={r}
+                  basket={basket}
+                  dict={dict}
+                  onSwap={() => setSwapId(r.def.id)}
+                  onOpenProduct={onOpenProduct}
+                />
+              ))}
+            </ul>
+          </div>
+        </details>
 
         <details className="fd-rec-steps">
           <summary>

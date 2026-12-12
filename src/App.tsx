@@ -4,7 +4,7 @@ import { downloadBackup } from './backup';
 import { ALL, BUILTIN, EX, ex } from './data/exercises';
 import { pruneUnknownCatalog, registerCatalog, restoreCatalog, syncCatalog } from './data/catalog/adopt';
 import { daily as statsDaily, statsScreen, track } from './stats';
-import { acwr, daysSince, epley, round1, weeklyRate } from './engine/math';
+import { acwr, daysSince, epley, loadZone, round1, weeklyRate } from './engine/math';
 import { P, freshState } from './engine/plan';
 import { applyLayoff, applyResult } from './engine/progression';
 import { queueSave, store } from './storage/storage';
@@ -18,7 +18,7 @@ import type { TodayPlan } from './components/SessionHome';
 import { AtlasView, ExercisePage } from './components/atlas';
 import { Catalogue, PlanView } from './components/PlanView';
 import { Achievements } from './components/Achievements';
-import { dayKey, daysBetween } from './engine/schedule';
+import { closedPlan, dayKey, daysBetween, nextStep, weekProgress } from './engine/schedule';
 import { cleanCalendarCfg } from './engine/calendar';
 import { bankPoints, snapshot } from './engine/snapshot';
 import { achCtx, migrateBadges, revokeUnmet, syncBadges } from './engine/badges';
@@ -137,7 +137,7 @@ import type { GymBridge, ToastAction } from './food/bridge';
 import { LoadBoundary } from './components/LoadBoundary';
 import { WorkoutNote } from './components/Notes';
 import { restoreNotes, setLogNotes, setSessionNote } from './engine/notes';
-import { LOCALE, pluralEn, text } from './i18n';
+import { LOCALE, num, pluralEn, text } from './i18n';
 import { linkConfigured } from './link/config';
 import { activeConnections, clearLink, hasLinkWork, linkState, validLinkSecret } from './link/store';
 import { hasNotifyChores } from './link/notifyMemo';
@@ -265,6 +265,12 @@ const T = text({
     noWeight: 'Wpisz wagę w profilu, a policzę też kalorie tego treningu.',
     shareResult: 'Udostępnij wynik',
     shareAll: 'Udostępnij cały dorobek',
+    // Koniec podsumowania: co dalej w planie.
+    nextOn: (when: string, name: string) => `Następny trening: ${when}, „${name}”.`,
+    nextToday: (name: string) => `Następny w planie: „${name}”, też na dziś.`,
+    nextMakeUp: (name: string) => `Następny w planie: „${name}”. Termin minął, ale wciąż można go nadrobić.`,
+    planEnd: 'To był ostatni termin planu. Nowy plan ustawisz w zakładce Trening.',
+    tomorrow: 'jutro',
     sameSession: 'W tej samej sesji',
     tier: (tier: number, of: number) => `próg ${tier} z ${of}`,
     oneOff: 'odznaka jednorazowa',
@@ -366,8 +372,9 @@ const T = text({
     lastToday: 'Ostatni trening dzisiaj',
     lastYesterday: 'Ostatni trening wczoraj',
     lastDaysAgo: (d: number) => `Ostatni trening ${d} dni temu`,
-    perWeek: (rate: string) => `${rate} sesji na tydzień`,
-    loadRatio: (ratio: string) => `obciążenie ${ratio}`,
+    perWeek: (rate: string) => `${rate} treningu na tydzień`,
+    loadRatio: (ratio: string, zone: 'low' | 'ok' | 'high') =>
+      `obciążenie ${ratio} — ${zone === 'high' ? 'wysokie' : zone === 'low' ? 'niższe niż zwykle' : 'w normie'}`,
     saveBroken: 'Zapis nie działa',
     saveBrokenText:
       'Przeglądarka odmówiła zapisu danych. Wyniki trzymają się w pamięci, ale znikną po odświeżeniu. Wyeksportuj plik z Ustawień, zanim zamkniesz kartę.',
@@ -473,6 +480,11 @@ const T = text({
     noWeight: 'Enter your weight in your profile and I’ll work out this workout’s calories too.',
     shareResult: 'Share result',
     shareAll: 'Share all your progress',
+    nextOn: (when: string, name: string) => `Next workout: ${when}, “${name}”.`,
+    nextToday: (name: string) => `Next in your plan: “${name}”, also today.`,
+    nextMakeUp: (name: string) => `Next in your plan: “${name}”. Its day has passed, but you can still make it up.`,
+    planEnd: 'That was the last workout of your plan. You can set up a new one in the Training tab.',
+    tomorrow: 'tomorrow',
     sameSession: 'In the same session',
     tier: (tier: number, of: number) => `tier ${tier} of ${of}`,
     oneOff: 'one-off badge',
@@ -566,8 +578,9 @@ const T = text({
     lastToday: 'Last workout today',
     lastYesterday: 'Last workout yesterday',
     lastDaysAgo: (d: number) => `Last workout ${d} days ago`,
-    perWeek: (rate: string) => `${rate} sessions a week`,
-    loadRatio: (ratio: string) => `load ${ratio}`,
+    perWeek: (rate: string) => `${rate} workouts a week`,
+    loadRatio: (ratio: string, zone: 'low' | 'ok' | 'high') =>
+      `load ${ratio} — ${zone === 'high' ? 'high' : zone === 'low' ? 'lower than usual' : 'normal'}`,
     saveBroken: 'Saving isn’t working',
     saveBrokenText:
       'The browser refused to save your data. Your results are kept in memory but will vanish when you refresh. Export a file from Settings before you close the tab.',
@@ -1037,9 +1050,11 @@ export default function App() {
     if (!snap) return { kind: 'none' };
     const due = snap.stats.due;
     const w = due ? workouts.find((x) => x.id === due.workout) : undefined;
+    const week = weekProgress(snap.schedule, snap.stats.week);
     if (due && w)
       return {
         kind: 'due',
+        week,
         workout: w,
         late: daysBetween(due.date, snap.today),
         points: pointsToday(snap.stats, snap.today).now,
@@ -1048,6 +1063,7 @@ export default function App() {
     const next = snap.stats.next;
     return {
       kind: 'rest',
+      week,
       ...(next
         ? {
             nextDate: next.date,
@@ -1509,6 +1525,30 @@ export default function App() {
     commit(next);
   };
 
+  /** Zdanie o następnym kroku planu po zapisanym treningu; bez planu — nic. */
+  const whatNext = (before: AppState, after: AppState): string | null => {
+    const snap = snapshot(after);
+    if (!snap) return null;
+    const step = nextStep(snap.stats, snap.today);
+    if (step.kind === 'end') {
+      const was = snapshot(before);
+      return was && closedPlan(was.stats, snap.stats) ? T.planEnd : null;
+    }
+    const name = workouts.find((x) => x.id === step.workout)?.name ?? step.workout;
+    if (step.kind === 'open') return T.nextMakeUp(name);
+    if (step.kind === 'today') return T.nextToday(name);
+    const when =
+      step.inDays === 1
+        ? T.tomorrow
+        : new Date(`${step.date}T12:00:00Z`).toLocaleDateString(LOCALE, {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+            timeZone: 'UTC',
+          });
+    return T.nextOn(when, name);
+  };
+
   const finishSession = async () => {
     // Stuknięcie „Zamknij trening” — dźwięk finału ma grać po pytaniach, więc odblokowany teraz.
     unlockSound();
@@ -1618,6 +1658,7 @@ export default function App() {
     const m = metrics(next);
     const after = levelNow(next);
     const gained = after.xp - xpBefore;
+    const nextLine = whatNext(state, next);
     const burn = workoutBurn(next, next.log[next.log.length - 1]!);
     const subject = {
       kind: 'session' as const,
@@ -1672,6 +1713,11 @@ export default function App() {
         ) : (
           <p className="kcal-split">{T.noWeight}</p>
         )}
+        {/*
+          Koniec okna to to, co zostaje w pamięci (reguła szczytu i końca): po liczbach — jedno
+          zdanie, co dalej. Następny termin czeka już w kalendarzu planu; tu widać go od razu.
+        */}
+        {nextLine && <p className="next-step">{nextLine}</p>}
         <div className="after">
           <ShareButton subject={subject} label={T.shareResult} />
           <ShareButton
@@ -2145,8 +2191,8 @@ export default function App() {
         : d === 1
           ? T.lastYesterday
           : T.lastDaysAgo(d),
-    rate !== null ? T.perWeek(rate.toFixed(1)) : null,
-    ratio !== null ? T.loadRatio(ratio.toFixed(2)) : null,
+    rate !== null ? T.perWeek(num(rate, 1)) : null,
+    ratio !== null ? T.loadRatio(num(ratio, 2), loadZone(ratio)) : null,
   ].filter(Boolean);
 
   const today = dayKey(Date.now());
@@ -2255,7 +2301,7 @@ export default function App() {
             notice={{
               level: 'warn',
               title: T.spike,
-              text: T.spikeText(ratio.toFixed(2)),
+              text: T.spikeText(num(ratio, 2)),
             }}
           />
         )}

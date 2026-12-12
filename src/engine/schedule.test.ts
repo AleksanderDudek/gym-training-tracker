@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PLANS, planById, planId, FREQUENCIES, LEVELS, SEXES } from '../data/plans';
 import { BUILTIN } from '../data/exercises';
-import { addDays, buildSchedule, daysBetween, mondayOf, weekdayOf, planStats } from './schedule';
+import { addDays, buildSchedule, daysBetween, closedPlan, mondayOf, nextStep, weekdayOf, planStats, weekProgress } from './schedule';
 import type { ActivePlan, PlanPolicy } from '../types';
 
 const plan = (
@@ -281,6 +281,64 @@ describe('statystyki planu', () => {
     expect(own.due?.date).toBe('2026-09-02');
     const late = planStats(buildSchedule(t3, plan('2026-08-31'), [], '2026-09-01'), '2026-09-01');
     expect(late.due?.date).toBe('2026-08-31');
+  });
+});
+
+describe('postęp tygodnia', () => {
+  const t3 = planById(planId('base', 'any', 3))!;
+
+  it('liczy zrobione terminy bieżącego tygodnia z ich kolejnością', () => {
+    // Plan od poniedziałku 31.08: pn, śr, pt. W środę 02.09 poniedziałek zrobiony, środa dziś.
+    const schedule = buildSchedule(t3, plan('2026-08-31'), ['2026-08-31'], '2026-09-02');
+    const w = weekProgress(schedule, planStats(schedule, '2026-09-02').week)!;
+    expect(w).toMatchObject({ week: 1, weeks: 12, done: 1, total: 3 });
+    expect(w.days.map((d) => d.status)).toEqual(['done', 'today', 'future']);
+  });
+
+  it('nadrobiony termin liczy się jako zrobiony', () => {
+    // Piątek 04.09 nadrobiony w sobotę.
+    const logged = ['2026-08-31', '2026-09-02', '2026-09-05'];
+    const schedule = buildSchedule(t3, plan('2026-08-31'), logged, '2026-09-05');
+    expect(weekProgress(schedule, 1)).toMatchObject({ done: 3, total: 3 });
+  });
+
+  it('tydzień spoza planu nie ma postępu', () => {
+    const schedule = buildSchedule(t3, plan('2026-08-31'), [], '2026-09-02');
+    expect(weekProgress(schedule, 40)).toBeNull();
+  });
+});
+
+describe('następny krok po treningu', () => {
+  const t3 = planById(planId('base', 'any', 3))!;
+  const after = (logged: string[], today: string) =>
+    nextStep(planStats(buildSchedule(t3, plan('2026-08-31'), logged, today), today), today);
+
+  it('po dzisiejszym terminie: najbliższy przyszły, z liczbą dni', () => {
+    // Poniedziałek zrobiony — następna jest środa, za dwa dni.
+    expect(after(['2026-08-31'], '2026-08-31')).toMatchObject({ kind: 'later', date: '2026-09-02', inDays: 2 });
+  });
+
+  it('zaległy termin do nadrobienia ma pierwszeństwo przed przyszłym', () => {
+    // Środa bez treningu; w czwartek wciąż mieści się w oknie łaski — do nadrobienia.
+    expect(after(['2026-08-31'], '2026-09-03').kind).toBe('open');
+  });
+
+  it('po ostatnim terminie planu — koniec', () => {
+    const all: string[] = [];
+    for (let w = 0; w < 12; w++) for (const d of [0, 2, 4]) all.push(addDays('2026-08-31', w * 7 + d));
+    expect(after(all, all.at(-1)!)).toEqual({ kind: 'end' });
+  });
+
+  it('„ostatni termin” tylko po treningu, który zamknął plan — nie po dodatkowym', () => {
+    const all: string[] = [];
+    for (let w = 0; w < 12; w++) for (const d of [0, 2, 4]) all.push(addDays('2026-08-31', w * 7 + d));
+    const stats = (logged: string[], today: string) =>
+      planStats(buildSchedule(t3, plan('2026-08-31'), logged, today), today);
+    const last = all.at(-1)!;
+    expect(closedPlan(stats(all.slice(0, -1), last), stats(all, last))).toBe(true);
+    // Tydzień po końcu planu: trening poza planem niczego nie zamyka.
+    const later = addDays(last, 7);
+    expect(closedPlan(stats(all, later), stats([...all, later], later))).toBe(false);
   });
 });
 

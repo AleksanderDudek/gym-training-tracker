@@ -181,7 +181,8 @@ export function PromoCard() {
       <p className="tight">
         {TAGLINE} {T.card} {FREE_NOTE}
       </p>
-      <button className="btn sm" style={{ marginTop: 10 }} onClick={() => go(PROMO_PATH)}>
+      {/* Obrysowany: karta stoi w Ustawieniach i w Profilu, a żaden z tych ekranów nie ma jej za główną akcję. */}
+      <button className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => go(PROMO_PATH)}>
         {T.see}
       </button>
     </div>

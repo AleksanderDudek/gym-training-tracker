@@ -54,6 +54,12 @@ export function acwr(state: AppState, now: number = Date.now()): number | null {
 }
 
 /**
+ * Słowo do liczby z `acwr` — „1,10” nic nie mówi komuś, kto nie zna wskaźnika. Te same progi
+ * co skala w Profilu: poniżej 0,8 mniej niż zwykle, powyżej 1,5 skoki ciężaru wstrzymane.
+ */
+export const loadZone = (a: number): 'low' | 'ok' | 'high' => (a > 1.5 ? 'high' : a < 0.8 ? 'low' : 'ok');
+
+/**
  * Przerwa liczona w dniach kalendarzowych, a nie w pełnych dobach. Trening wczoraj wieczorem
  * i pytanie dziś rano to jeden dzień przerwy, nie zero — inaczej banery i progi przerwy
  * mówiłyby co innego niż kalendarz planu.

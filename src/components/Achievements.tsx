@@ -315,6 +315,12 @@ export function Achievements({ state }: { state: AppState }) {
       </div>
 
       <Shelf rows={[...rows, ...exAll]} />
+      {/*
+        Najpierw nagroda (półka), zaraz pod nią następny krok: progi, do których brakuje najmniej.
+        Niedomknięty próg ciągnie do kolejnego treningu (efekt Zeigarnik) — dlatego nie stoi pod
+        liczbami i udostępnianiem, gdzie mało kto dociera.
+      */}
+      <Closest rows={[...rows, ...exAll]} />
       <Totals m={ctx.metrics} />
 
       <div className="grp">
@@ -331,7 +337,6 @@ export function Achievements({ state }: { state: AppState }) {
           />
         </div>
       </div>
-      <Closest rows={[...rows, ...exAll]} />
 
       <div className="sect-label">{T.badges(have, total)}</div>
 

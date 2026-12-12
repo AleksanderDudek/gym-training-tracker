@@ -8,7 +8,7 @@ import { CharacterStrip } from './Character';
 import { SnackCard } from './Snacks';
 import { CardioCard, kcalText } from './Cardio';
 import { plannedBurn } from '../engine/burn';
-import { dayKey } from '../engine/schedule';
+import { dayKey, type WeekProgress } from '../engine/schedule';
 import { BoostCard } from './Boost';
 import { WeighCard } from './Weigh';
 import { CoachPlanNote, CoachToday } from './CoachToday';
@@ -50,6 +50,7 @@ const T = text({
       'Plan rozpisuje od 4 do 48 tygodni na konkretne dni, liczy realizację i sam decyduje, który trening wypada następny — także wtedy, gdy poprzedni się nie odbył. Nie obraża się i nie przypomina o sobie w nocy.',
     setPlan: 'Ustaw plan',
     pickAny: 'Wybierz dowolny trening',
+    week: (w: number, of: number, done: number, total: number) => `Tydzień ${w} z ${of} · zrobione ${done} z ${total}`,
   },
   en: {
     days: (n: number): string => (n === 1 ? 'tomorrow' : `in ${n} days`),
@@ -80,6 +81,7 @@ const T = text({
       'A plan lays out 4 to 48 weeks on specific days, tracks how you’re doing and decides which workout comes next — even when the previous one didn’t happen. It doesn’t sulk and won’t nag you at night.',
     setPlan: 'Set up a plan',
     pickAny: 'Pick any workout',
+    week: (w: number, of: number, done: number, total: number) => `Week ${w} of ${of} · ${done} of ${total} done`,
   },
 });
 
@@ -114,6 +116,8 @@ class QuietBoundary extends Component<{ children: ReactNode }, { failed: boolean
 /** Co plan mówi na dziś. `due` to termin do zrobienia, `rest` to dzień bez terminu. */
 export interface TodayPlan {
   kind: 'due' | 'rest' | 'none';
+  /** Bieżący tydzień planu — kropki pod nazwą treningu. */
+  week?: WeekProgress | null;
   /** Trening z terminu — tylko dla `due`. */
   workout?: Workout;
   /** Ile dni po terminie. Zero znaczy dzisiaj. */
@@ -133,6 +137,24 @@ const shortDate = (key: string): string => {
 };
 
 const days = (n: number): string => T.days(n);
+
+/**
+ * Tydzień planu jednym rzutem oka: kropka na termin, pełna — zrobiony, obwiedziona mocniej —
+ * dzisiejszy. Niedokończony tydzień widać, zanim ktoś wejdzie w Plan, a brakująca kropka ciągnie
+ * do domknięcia (efekt Zeigarnik). Kropki są ozdobą — liczby mówi zdanie obok.
+ */
+function WeekDots({ p }: { p: WeekProgress }) {
+  return (
+    <p className="weekdots">
+      <span className="weekdots-dots" aria-hidden="true">
+        {p.days.map((d) => (
+          <i key={d.date} className={`wd-${d.status}`} />
+        ))}
+      </span>
+      <span>{T.week(p.week, p.weeks, p.done, p.total)}</span>
+    </p>
+  );
+}
 
 /**
  * Ekran Dziś. Odpowiada na jedno pytanie: co robię dzisiaj. Lista wszystkich treningów
@@ -191,6 +213,7 @@ export function SessionHome({
             {today.deload ? T.deloadTag : ''}
           </div>
           <h2 className="today-name">{w.name}</h2>
+          {today.week && <WeekDots p={today.week} />}
           <p className="tight">{T.exercises(w.items.length, w.items.map((i) => ex(i.ex).name).join(' · '))}</p>
           <p className="tight" style={{ marginTop: 6 }}>
             {today.late ? T.wasLate(today.late, pick(LATE, today.late)) : T.full}
@@ -227,6 +250,7 @@ export function SessionHome({
           <h2 className="today-name">
             {today.nextDate ? T.next(today.nextIn === 0 ? T.today : days(today.nextIn ?? 1)) : T.noMore}
           </h2>
+          {today.week && <WeekDots p={today.week} />}
           {today.nextDate && <p className="tight">{T.nextLine(shortDate(today.nextDate), today.nextName)}</p>}
           <QuietBoundary>
             <CoachPlanNote planId={state.plan?.templateId} />

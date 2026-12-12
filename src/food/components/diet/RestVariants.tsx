@@ -46,13 +46,15 @@ export function RestVariants({ variants, left, onLog, onReroll }: Props) {
   if (!variants.length) return null;
   return (
     <div className="fd-diet-rest">
-      {variants.map((v, i) => (
-        <section key={v.meals.map((m) => m.suggestion.food.key).join('|')} className="fd-diet-restvar" aria-label={T.variant(i + 1)}>
-          <p className="fd-diet-resthead">
+      {variants.map((v, i) => {
+        const head = (
+          <>
             <b>{T.variant(i + 1)}</b>
             {shown ? T.of(kcal(v.kcal), kcal(left.kcal), formatNumber(v.protein, 0)) : T.ofPlain(formatNumber(v.protein, 0))}
             {left.protein > 0 && T.ofProtein(formatNumber(Math.round(left.protein), 0))}
-          </p>
+          </>
+        );
+        const meals = (
           <ul className="fd-diet-list">
             {v.meals.map(({ slot, suggestion: s }) => {
               return (
@@ -82,8 +84,27 @@ export function RestVariants({ variants, left, onLog, onReroll }: Props) {
               );
             })}
           </ul>
-        </section>
-      ))}
+        );
+        return (
+          <section key={v.meals.map((m) => m.suggestion.food.key).join('|')} className="fd-diet-restvar" aria-label={T.variant(i + 1)}>
+            {/*
+              Pierwszy wariant otwarty, kolejne zwinięte do swojej sumy (prawo Hicka): jedna propozycja
+              do wzięcia od razu, inne do porównania jednym spojrzeniem na nagłówki i rozwinięcia na życzenie.
+            */}
+            {i === 0 ? (
+              <>
+                <p className="fd-diet-resthead">{head}</p>
+                {meals}
+              </>
+            ) : (
+              <details className="fd-diet-restmore">
+                <summary className="fd-diet-resthead">{head}</summary>
+                {meals}
+              </details>
+            )}
+          </section>
+        );
+      })}
       {onReroll && (
         <button type="button" className="btn ghost sm fd-diet-reroll" onClick={onReroll}>
           <Shuffle size={20} strokeWidth={2} aria-hidden /> {T.reroll}
